@@ -2933,7 +2933,7 @@ function say(t,force,onend){let done=false;const f=()=>{if(!done){done=true;if(o
     if(ss.speaking||ss.pending){ss.cancel();setTimeout(()=>{try{ss.speak(u)}catch(e){f()}},150)}else{ss.cancel();ss.speak(u)}if(ss.paused)ss.resume()}catch(e){f()}}
 
 /* ---------- Einstellungen ---------- */
-const S={real:{},realSel:null,trainer:{},lesson:null,songView:"both",syncs:[],level:{},hist:{},keyMode:"rand",voice:true,dur:30,apOn:false,apClasses:[0,4,9],apHist:{},techBpm:{},xp:0,freezes:0,qualCount:0,frozen:[],repaired:[],pauses:[],best:{streak:0,earLen:0},rep:null,qKey:null,qPos:0,qStart:0,qDate:null,shell:null,comp:null};
+const S={real:{},realSel:null,trainer:{},lesson:null,songView:"both",syncs:[],level:{},hist:{},keyMode:"rand",voice:true,dur:30,apOn:false,apClasses:[0,4,9],apHist:{},techBpm:{},xp:0,freezes:0,qualCount:0,frozen:[],repaired:[],pauses:[],best:{streak:0,earLen:0},rep:null,qKey:null,qPos:0,qStart:0,qDate:null,shell:null,comp:null,hanon:null,vocab:null};
 let settingsTimer=null,SETTINGS_OK=false,settingsPending=false;
 /* Einstellungen werden erst gespeichert, wenn der gespeicherte Stand geladen ist. Sonst könnte ein leerer Startzustand den echten Stand im Abgleich überschreiben. */
 function saveSettings(){if(!SETTINGS_OK){settingsPending=true;return}clearTimeout(settingsTimer);settingsTimer=setTimeout(()=>Store.putSettings(JSON.parse(JSON.stringify(S))),1500)}
@@ -5555,7 +5555,7 @@ buildKb();renderHome();
   const s=await Store.getSettings();
   if(s||Store.initDone)settingsReady();
   else Store.onLateInit=()=>{if(Store.getDoc("settings/main")){if(Runner.on||Rec.on){Store.onRemote&&Store.onRemote();return}toast("Stand aus dem Abgleich geladen");setTimeout(()=>location.reload(),700)}else settingsReady()};
-  if(s){Object.keys(S).forEach(k=>{if(s[k]!==undefined)S[k]=s[k]});S.level=Object.assign({},s.level||{});S.hist=Object.assign({},s.hist||{});S.best=Object.assign({streak:0,earLen:0},s.best||{});["frozen","repaired","pauses"].forEach(k=>{if(!Array.isArray(S[k]))S[k]=[]})}
+  if(s){/* Alle gespeicherten Schlüssel übernehmen, nicht nur die des Startzustands: sonst gehen neue Bereiche (z. B. hanon, vocab) beim Neuladen verloren und werden im Abgleich überschrieben. */Object.keys(s).forEach(k=>{if(s[k]!==undefined)S[k]=s[k]});S.level=Object.assign({},s.level||{});S.hist=Object.assign({},s.hist||{});S.best=Object.assign({streak:0,earLen:0},s.best||{});["frozen","repaired","pauses"].forEach(k=>{if(!Array.isArray(S[k]))S[k]=[]})}
   repInit();
   if(!Array.isArray(S.apClasses)||!S.apClasses.length)S.apClasses=[0,4,9];S.level.ap=S.apClasses.length;
   const p=await Store.getPlan();if(p&&((Array.isArray(p.rotation)&&p.rotation.length&&p.rotation.every(validBlocks))||validBlocks(p.blocks)))PLAN=p;
