@@ -203,6 +203,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:.9rem}
 .lksyl .lkdev{font-family:var(--body,inherit);font-size:.75rem;font-weight:600;margin-top:1px}
 .lksyl.late,.lksyl.early{color:var(--bad)}
 .lksyl.near{color:#c98a1c}
+.lksyl.cur{color:var(--good);transform:scale(1.18);transition:transform .08s}
 .vcwork{display:flex;flex-direction:column;gap:10px}
 .hslist{padding-left:1.2em;display:flex;flex-direction:column;gap:6px;margin:6px 0}
 .hslist li.done{color:var(--muted)}
@@ -4578,7 +4579,7 @@ function vcParse(rec){return String(rec.events||"").split(";").map(x=>x.split(",
 function vcScanRec(rec){const ons=vcParse(rec),rh=ons.filter(o=>o.n>=55),chords=vcClusters(ons).map(c=>{const x=vcClassify(c.n);return x?Object.assign(x,{at:c.t}):null}).filter(Boolean),f={};
   VOC.forEach(v=>{const c=v.k==="m"?vcFind(rh,v.n,null,true).filter(x=>x.type!=="weniger").length:vcHarmCount(v,chords);if(c)f[v.id]=c});return f}
 
-const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],
+const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],hearT:[],hearI:null,
   get V(){if(!S.vocab||typeof S.vocab!=="object")S.vocab={};const V=S.vocab;V.items=V.items||{};V.scan=V.scan||{};return V},
   it(id){const I=this.V.items;return I[id]=I[id]||{st:null,runs:{},hist:[],bpm:70}},
   started(id){const x=this.V.items[id];return !!(x&&x.st!=null)},
@@ -4597,7 +4598,7 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],
   auto(){const p=this.pick();this.ex=p?Object.assign({},p):null;this.render();const c=$("#vcEx");if(c&&!c.hidden)c.scrollIntoView({behavior:"smooth",block:"start"})},
   /* ---- Protokoll ---- */
   log(id,o){const x=this.it(id);x.hist=(x.hist||[]).concat([Object.assign({d:today(),st:this.ex&&this.ex.review?"W":x.st},o)]).slice(-40);x.lastAt=Date.now();saveSettings()},
-  tech(id){const h=(this.it(id).hist||[]).filter(e=>e.dev!=null);if(!h.length)return "";const a=h.slice(-4),b=h.slice(-8,-4),ma=vcMed(a.map(e=>e.dev)),mb=b.length?vcMed(b.map(e=>e.dev)):null,bias=vcMean(a.map(e=>e.bias||0)),vs=vcMean(a.map(e=>e.vsd||0));
+  tech(id){const h=(this.it(id).hist||[]).filter(e=>e.dev!=null&&e.st!=="R");if(!h.length)return "";const a=h.slice(-4),b=h.slice(-8,-4),ma=vcMed(a.map(e=>e.dev)),mb=b.length?vcMed(b.map(e=>e.dev)):null,bias=vcMean(a.map(e=>e.bias||0)),vs=vcMean(a.map(e=>e.vsd||0));
     return "Timing ±"+Math.round(ma)+" ms"+(mb!=null?(ma<mb-5?" (besser, vorher ±"+Math.round(mb)+")":ma>mb+5?" (schlechter, vorher ±"+Math.round(mb)+")":" (gleich)"):"")+(Math.abs(bias)>25?", eher "+(bias<0?"zu früh":"zu spät"):"")+" · Anschlag "+(vs<9?"gleichmäßig":vs<16?"etwas ungleich":"ungleich")+" (Streuung "+Math.round(vs)+")"},
   /* ---- Stufen ---- */
   passStage(id){const v=VOCI[id],x=this.it(id);this.stop();x.runs={};bonus(20);burst(60);chime();
@@ -4631,7 +4632,7 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],
     const ctx=VC_CTX[v.ctx],need=this.need(x),runs=s===3?v.keys.filter(k=>x.runs["k"+k]).length:(x.runs.n||0);
     const how={0:v.k==="m"?"Hör dir die Phrase an und sing sie auf Silben nach, bis du sie ohne Abspielen singen kannst. Dann „Geschafft“. Zweimal.":"Hör dir die Folge an. Sing den Grundton mit, dann die obere Stimme. „Geschafft“, wenn du beide ohne Abspielen singen kannst. Zweimal.",
       1:v.k==="m"?"Spiel die Phrase rechts in "+KEYNAME[v.home]+", ohne Takt, Oktave egal. Die App wartet auf jeden Ton. Zwei Durchgänge ohne falschen Ton.":"Greif die Akkorde der Reihe nach, links Grundton, rechts Terz und Septime. Ohne Takt, die App wartet auf jeden Griff."+(v.lead?" Rechts höchstens zwei Halbtöne pro Wechsel.":"")+" Zwei Durchgänge ohne Fehlgriff.",
-      2:"Jetzt im Takt, "+x.bpm+" BPM. Ein Takt wird eingezählt."+(v.k==="m"?" Fang auf einer Zählzeit an, die App misst, wie genau deine Töne liegen.":" Jeder Griff muss spätestens auf der Zwei-und liegen.")+" Zwei saubere Durchgänge.",
+      2:"Jetzt im Takt, "+x.bpm+" BPM. Ein Takt wird eingezählt."+(v.k==="m"?((x.runs.rhy||0)<2?" Zuerst nur der Rhythmus: auf irgendeiner Taste, zweimal sauber ("+(x.runs.rhy||0)+" von 2). Danach mit den richtigen Tönen.":"")+" Fang auf einer Zählzeit an, die App misst, wie genau deine Töne liegen. „Anhören“ spielt die Phrase im Übungstempo mit Metronom vor.":" Jeder Griff muss spätestens auf der Zwei-und liegen.")+" Zwei saubere Durchgänge.",
       3:"Im Takt in drei Tonarten: "+v.keys.map(k=>KEYNAME[k]).join(", ")+". Je ein sauberer Durchgang.",
       4:v.k==="m"?ctx.name+" läuft in Schleife. Bau die Phrase dreimal ein, in mindestens zwei Durchgängen. Dazwischen frei spielen oder Pause lassen. Die App erkennt die Phrase.":ctx.name+" läuft in Schleife, nur Bass und Schlagzeug. Greif die Akkorde der Form, jeden auf der Eins. Ein Durchgang mit höchstens einem verpassten Takt.",
       5:v.k==="m"?"Wieder in der Schleife, aber jedes Mal anders: anderer Rhythmus, ein Ton mehr oder weniger oder ein anderer Anfangston. Die App erkennt drei Abwandlungen.":"Wieder in der Schleife, aber rhythmisch: Griffe vorziehen (vor der Eins), zweimal pro Takt anschlagen oder die Lage wechseln (Terz oben statt Septime oben). Ein Durchgang mit mindestens drei solchen Takten.",
@@ -4641,7 +4642,7 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],
     let ctl='';const btn=(i,t,p)=>'<button class="btn'+(p?" primary":"")+'" id="'+i+'" type="button">'+t+'</button>';
     if(s===0)ctl=btn("vcSelf","Geschafft",1);
     else if(s===1)ctl=btn("vcGo",st?"Stoppen":"Starten",1);
-    else if(s===2||s===3||s==="W")ctl=btn("vcGo",st?"Stoppen":"Starten",1)+'<button class="linkbtn" id="vcSlow" type="button">−5</button><span class="mono small">'+x.bpm+' BPM</span><button class="linkbtn" id="vcFast" type="button">+5</button>';
+    else if(s===2||s===3||s==="W")ctl=btn("vcGo",st?"Stoppen":(s===2&&v.k==="m"&&(x.runs.rhy||0)<2?"Rhythmus starten":"Starten"),1)+(s===2&&v.k==="m"&&!st&&(x.runs.rhy||0)>=2?btn("vcRhy","Nur Rhythmus"):"")+'<button class="linkbtn" id="vcSlow" type="button">−5</button><span class="mono small">'+x.bpm+' BPM</span><button class="linkbtn" id="vcFast" type="button">+5</button>';
     else if(s===4||s===5)ctl=btn("vcGo",st?"Begleitung stoppen":"Begleitung starten",1)+'<button class="linkbtn" id="vcSlow" type="button">−5</button><span class="mono small">'+this.loopBpm(x,v)+' BPM</span><button class="linkbtn" id="vcFast" type="button">+5</button>';
     else if(s===6){const ds=this.foundDates(id);ctl=btn("vcScanBtn","Aufnahmen jetzt durchsuchen",1)+'<span class="small muted">Gefunden an '+ds.length+' von 2 Tagen'+(ds.length?" ("+ds.map(d=>d.split("-").reverse().slice(0,2).join(".")).join(", ")+")":"")+'</span>'}
     ctl+=btn("vcHear","Anhören");
@@ -4651,6 +4652,7 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],
     const on=(i,f)=>{const e=$("#"+i);if(e)e.onclick=f};
     on("vcSelf",()=>{ac();lastInput=performance.now();x.runs.n=(x.runs.n||0)+1;this.log(id,{ok:true,self:true});good();if(x.runs.n>=2)return this.passStage(id);this.renderEx()});
     on("vcGo",()=>{ac();lastInput=performance.now();if(this.st)this.stop();else this.start()});
+    on("vcRhy",()=>{ac();lastInput=performance.now();if(!(LOCAL||hasPiano)){toast("Das geht nur am Klavier");return}this.timed(v.home,x.bpm,true)});
     on("vcHear",()=>{ac();lastInput=performance.now();this.hear(v,this.st&&this.st.k!=null?this.st.k:v.home)});
     on("vcSlow",()=>{if(s===4||s===5)x.lbpm=Math.max(50,this.loopBpm(x,v)-5);else x.bpm=Math.max(40,x.bpm-5);saveSettings();this.renderEx()});
     on("vcFast",()=>{if(s===4||s===5)x.lbpm=Math.min(160,this.loopBpm(x,v)+5);else x.bpm=Math.min(160,x.bpm+5);saveSettings();this.renderEx()});
@@ -4663,21 +4665,27 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],
     if(st&&st.mode==="loop"){const C=st.ctx;el.innerHTML='<div class="stage"><div class="muted small">'+esc(C.name)+' · Takt '+(st.bar+1)+' von '+C.bars.length+' · Durchgang '+(st.chorus+1)+'</div><div class="chord">'+esc(st.bar>=0?shName(shCh(C.key+C.bars[st.bar][0],C.bars[st.bar][1],C.bars[st.bar][2])):"·")+'</div><div class="lkbars" style="grid-template-columns:repeat('+C.bars.length+',minmax(0,1fr))">'+C.bars.map((b,i)=>'<span class="'+(st.bres&&st.bres[i]===1?"me":"")+(i===st.bar?" cur":"")+'">'+esc(shName(shCh(C.key+b[0],b[1],b[2])))+'</span>').join("")+'</div>'+
       (v.k==="m"?'<div class="lkline">'+v.n.map(n=>'<span class="lksyl">'+lkSyl(n[0])+'</span>').join("")+'</div>':'')+'<div class="small">'+(st.found||[]).slice(-6).map(f=>esc(f)).join(" · ")+'</div>'+fb+'</div>';return}
     if(v.k==="m"){const i=st?(st.mode==="mel-u"?st.i:(st.got||[]).length):0,bt=vcBeats(v),R=!st&&this.melRes&&this.melRes.id===this.ex.id?this.melRes:null,timed=(st&&st.mode==="mel-t")||!!R||this.it(this.ex.id).st===2;
-      const cell=(n,j)=>{let c=st&&j<i?" ok":"",dv="";if(R&&R.d[j]!=null){c=" "+vcDevCls(R.d[j]);dv='<span class="lkdev">'+vcDevTxt(R.d[j])+'</span>'}else if(R&&R.wrong===j){c=" late";dv='<span class="lkdev">falsch</span>'}
+      const cell=(n,j)=>{let c=st&&j<i?" ok":this.hearI===j?" cur":"",dv="";if(R&&R.d[j]!=null){c=" "+vcDevCls(R.d[j]);dv='<span class="lkdev">'+vcDevTxt(R.d[j])+'</span>'}else if(R&&R.wrong===j){c=" late";dv='<span class="lkdev">falsch</span>'}
         return '<span class="lksyl'+c+'"><span>'+lkSyl(n[0])+'</span>'+(timed?'<span class="lkbeat">'+bt[j]+'</span>':'')+dv+'</span>'};
-      el.innerHTML='<div class="stage"><div class="muted small">Tonart '+KEYNAME[k]+' · do = '+KEYNAME[k]+(st&&st.mode==="mel-t"?" · "+st.bpm+" BPM":"")+'</div><div class="lkline">'+v.n.map(cell).join("")+'</div>'+(timed?'<p class="small muted">Unter jeder Silbe die Zählzeit (+ = Swing-Achtel, etwas später als die Mitte). Nach dem Durchgang steht dort die Abweichung je Ton in ms: + zu spät, − zu früh.</p>':'')+fb+'</div>';return}
+      el.innerHTML='<div class="stage"><div class="muted small">Tonart '+KEYNAME[k]+' · do = '+KEYNAME[k]+(st&&st.mode==="mel-t"?" · "+st.bpm+" BPM":"")+'</div>'+(st&&st.rhy?'<div class="small"><b>Nur Rhythmus:</b> irgendeine Taste, nur das Timing zählt.</div>':'')+'<div class="lkline">'+v.n.map(cell).join("")+'</div>'+(timed?'<p class="small muted">Unter jeder Silbe die Zählzeit (+ = Swing-Achtel, etwas später als die Mitte). Nach dem Durchgang steht dort die Abweichung je Ton in ms: + zu spät, − zu früh.</p>':'')+fb+'</div>';return}
     const ch=vcChords(v,k),ci=st&&st.ci!=null?Math.min(st.ci,(st.seq||ch).length-1):0,seq=st&&st.seq?st.seq:ch.map(c=>c);
     el.innerHTML='<div class="stage"><div class="muted small">Tonart '+KEYNAME[k]+(st&&st.mode==="harm-t"?" · "+st.bpm+" BPM":"")+'</div><div class="chord">'+esc(shName(seq[ci].c))+'</div><div class="small muted">'+(seq[ci+1]?"danach "+esc(shName(seq[ci+1].c)):"Schluss")+'</div><div class="lkline">'+seq.map((c,j)=>'<span class="lksyl'+(st&&st.res&&st.res[j]===1?" ok":"")+'">'+esc(shName(c.c))+'</span>').join(" ")+'</div>'+fb+'</div>'},
-  hear(v,k){if(v.k==="m"){const ev=Licks.ev({n:v.n},k,80),t0=Licks.tonic(k),end=ev.reduce((a,e)=>Math.max(a,e.t+e.d),0);ev.push({n:t0-24,t:0,d:end,v:46});playSeq(ev,true);return}
+  hear(v,k){if(v.k==="m"){if(this.st&&this.st.mode==="mel-t")return;this.hearStop();const x=this.it(v.id),bpm=x.bpm||70,b=60/bpm,c=ac(),t0=Licks.tonic(k);
+      const ev=Licks.ev({n:v.n},k,bpm),end=ev.reduce((a,e)=>Math.max(a,e.t+e.d),0),beats=Math.max(4,Math.ceil((end+.01)/b/4)*4),t1=c.currentTime+.15+4*b;
+      for(let i=0;i<4+beats;i++)click(c.currentTime+.15+i*b,i%4===0);
+      playAt(ev.map(e=>Object.assign({},e,{t:t1+e.t})).concat([{n:t0-24,t:t1,d:end,v:46}]));
+      this.hearI=null;this.melRes=null;this.draw();
+      ev.forEach((e,j)=>this.hearT.push(setTimeout(()=>{this.hearI=j;this.draw()},Math.max(0,(t1+e.t-c.currentTime)*1000))));
+      this.hearT.push(setTimeout(()=>{this.hearI=null;this.draw()},Math.max(0,(t1+beats*b-c.currentTime)*1000)));return}
     const b=60/80;let t=0,prev=null;const ev=[];vcChords(v,k).forEach(({c,bars})=>{const rh=shVoice(c,prev);prev=rh;const d=bars*4*b;ev.push({n:shRoot(c),t,d:d*.95,v:66});rh.forEach(n=>ev.push({n,t,d:d*.95,v:58}));t+=d});playSeq(ev,true)},
   /* ---- Übungen ---- */
   start(){const id=this.ex.id,v=VOCI[id],x=this.it(id),s=this.ex.review?"W":x.st;if(!(LOCAL||hasPiano)){toast("Das geht nur am Klavier");return}
     let k=v.home;if(s===3){const left=v.keys.filter(q=>!x.runs["k"+q]);k=left.length?left[0]:v.home}if(s==="W")k=rnd(v.keys);
     if(s===1){this.st=v.k==="m"?{mode:"mel-u",k,i:0,errs:0,t0:0,fb:"Leg los. Tonart "+KEYNAME[k]+".",fbc:""}:{mode:"harm-u",k,seq:vcChords(v,k),ci:0,errs:0,shown:performance.now(),ms:[],prev:null,res:[],fb:"Greif "+shName(vcChords(v,k)[0].c)+".",fbc:""};say("In "+DE[k]+".",true);this.renderEx();return}
     if(s===4||s===5)return this.loop();
-    this.timed(k,x.bpm)},
-  timed(k,bpm){this.melRes=null;const v=VOCI[this.ex.id],beat=60/bpm;Metro.meter=4;Metro.start(bpm,true);const beatMs=beat*1000;
-    if(v.k==="m"){const ev=Licks.ev({n:v.n},k,bpm);this.st={mode:"mel-t",k,bpm,beatMs,exp:ev.map(e=>e.t*1000),pcs:v.n.map(n=>mod(Licks.tonic(k)+n[0],12)),got:[],base:null,fb:"Einzählen … dann ab einer Eins spielen.",fbc:""}}
+    this.timed(k,x.bpm,s===2&&v.k==="m"&&(x.runs.rhy||0)<2)},
+  timed(k,bpm,rhy){this.melRes=null;this.hearStop();const v=VOCI[this.ex.id],beat=60/bpm;Metro.meter=4;Metro.start(bpm,true);const beatMs=beat*1000;
+    if(v.k==="m"){const ev=Licks.ev({n:v.n},k,bpm);this.st={mode:"mel-t",k,bpm,beatMs,exp:ev.map(e=>e.t*1000),pcs:v.n.map(n=>mod(Licks.tonic(k)+n[0],12)),got:[],base:null,rhy:!!rhy,fb:rhy?"Einzählen … dann ab einer Eins den Rhythmus auf irgendeiner Taste.":"Einzählen … dann ab einer Eins spielen.",fbc:""}}
     else{const ch=vcChords(v,k),one=ch.reduce((a,c)=>a+c.bars*4,0),reps=one>=16?1:2,seq=[];let b=0;for(let r=0;r<reps;r++)ch.forEach(c=>{seq.push({c:c.c,b0:b,beats:c.bars*4});b+=c.bars*4});
       this.st={mode:"harm-t",k,bpm,beatMs,seq,total:b,ci:0,res:[],got:[],dev:[],wrong:[],wt:[],prev:null,vel:[],fb:"Einzählen …",fbc:""}}
     if(k!==VOCI[this.ex.id].home)say("Tonart "+DE[k]+".",true);
@@ -4705,8 +4713,11 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],
   melFail(msg){const st=this.st;st.errs=(st.errs||0)+1;st.got=[];st.base=null;st.fb=msg;st.fbc="no";this.draw()},
   melEnd(){const st=this.st,id=this.ex.id,x=this.it(id),v=VOCI[id];const d=st.got.map((g,i)=>g.ts-(st.base+st.exp[i])),ad=d.map(Math.abs),med=vcMed(ad),mx=Math.max(...ad),vel=st.got.map(g=>g.v);
     const ok=med<=110&&mx<=260;clearInterval(this.timer);Metro.stop();
-    this.log(id,{ok,k:st.k,bpm:st.bpm,err:st.errs||0,dev:Math.round(med),bias:Math.round(vcMean(d)),vel:Math.round(vcMean(vel)),vsd:Math.round(vcSd(vel))});
-    this.melRes={id,d:d.slice(),wrong:null};this.st=null;if(this.ex.review)return this.review(id,ok);
+    this.log(id,Object.assign({ok,k:st.k,bpm:st.bpm,err:st.errs||0,dev:Math.round(med),bias:Math.round(vcMean(d)),vel:Math.round(vcMean(vel)),vsd:Math.round(vcSd(vel))},st.rhy?{st:"R"}:{}));
+    this.melRes={id,d:d.slice(),wrong:null};const rhy=st.rhy;this.st=null;
+    if(rhy){if(ok){x.runs.rhy=(x.runs.rhy||0)+1;good()}else bad();saveSettings();this.renderEx();const f=$("#vcStage .fb"),wi=ad.indexOf(mx),bt=vcBeats(v);
+      if(f){f.className="fb "+(ok?"ok":"no");f.textContent=ok?((x.runs.rhy||0)>=2?"Rhythmus sitzt. Ab jetzt mit den richtigen Tönen: Starten.":"Rhythmus sauber ("+x.runs.rhy+" von 2). Noch einmal."):"Rhythmus noch ungenau: ±"+Math.round(med)+" ms. Am weitesten daneben: "+lkSyl(v.n[wi][0])+" auf "+bt[wi]+" ("+vcDevTxt(d[wi])+" ms). Tipp: Anhören, mitzählen, dann nochmal."}return}
+    if(this.ex.review)return this.review(id,ok);
     if(ok){if(x.st===3)x.runs["k"+st.k]=1;else x.runs.n=(x.runs.n||0)+1;good()}else bad();saveSettings();
     if(x.st===3?v.keys.every(q=>x.runs["k"+q]):(x.runs.n||0)>=this.need(x))return this.passStage(id);
     const bias=vcMean(d);this.renderEx();const f=$("#vcStage .fb");if(f){f.className="fb "+(ok?"ok":"no");const wi=ad.indexOf(mx),bt=vcBeats(v);f.textContent=(ok?"Sauber im Takt":"Töne richtig, Timing noch zu ungenau")+": ±"+Math.round(med)+" ms"+(Math.abs(bias)>25?", eher "+(bias<0?"zu früh":"zu spät"):"")+(!ok?". Am weitesten daneben: "+lkSyl(v.n[wi][0])+" auf "+bt[wi]+" ("+vcDevTxt(d[wi])+" ms)":"")+". Nochmal starten."}},
@@ -4756,7 +4767,7 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],
           if((x.runs.n||0)>=2)return this.passStage(id);this.st={mode:"mel-u",k:st.k,i:0,errs:0,fb:clean?"Sauber. Noch einmal.":"Durch, aber mit Fehler. Noch einmal ohne.",fbc:clean?"ok":"no"};return this.renderEx()}this.draw();return}
       st.errs++;bad();st.fb="Falscher Ton ("+KEYNAME[pc]+"). Von vorn.";st.fbc="no";st.i=pc===exp[0]?1:0;this.draw();return}
     if(st.mode==="mel-t"){if(ts<Metro.t0p-150)return;if(st.base==null){const bi=Math.round((ts-Metro.t0p)/st.beatMs);st.base=Metro.t0p+bi*st.beatMs-(st.exp[0]||0)}
-      st.got.push({n,ts,v});const i=st.got.length-1,pc=mod(n,12);if(pc!==st.pcs[i]){bad();const V=VOCI[this.ex.id];this.melRes={id:this.ex.id,d:st.got.slice(0,i).map((g,q)=>g.ts-(st.base+st.exp[q])),wrong:i};return this.melFail("Ton "+(i+1)+" falsch: "+KEYNAME[pc]+" statt "+lkSyl(V.n[i][0])+" ("+KEYNAME[st.pcs[i]]+"). Neu ab einer Eins.")}
+      st.got.push({n,ts,v});const i=st.got.length-1,pc=mod(n,12);if(!st.rhy&&pc!==st.pcs[i]){bad();const V=VOCI[this.ex.id];this.melRes={id:this.ex.id,d:st.got.slice(0,i).map((g,q)=>g.ts-(st.base+st.exp[q])),wrong:i};return this.melFail("Ton "+(i+1)+" falsch: "+KEYNAME[pc]+" statt "+lkSyl(V.n[i][0])+" ("+KEYNAME[st.pcs[i]]+"). Neu ab einer Eins.")}
       if(st.got.length>=st.pcs.length)return this.melEnd();this.draw()}},
   harmU(){const st=this.st;setTimeout(()=>{if(this.st!==st)return;const x=st.seq[st.ci],H=[...held.keys()],m=shMatch(H,x.c),V=VOCI[this.ex.id];
       if(m.ok){const rh=shRH(H,x.c);if(V.lead&&st.prev&&shLeap(st.prev,rh)>2){st.errs++;bad();st.fb="Zu weiter Weg rechts ("+shLeap(st.prev,rh)+" Halbtöne). Näher liegenden Griff nehmen.";st.fbc="no";this.draw();return}
@@ -4772,7 +4783,8 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],
     const keys=Object.keys(V.scan).sort();if(keys.length>80)keys.slice(0,keys.length-80).forEach(k=>delete V.scan[k]);
     let up=false;this.waiting().forEach(id=>{if(this.foundDates(id).length>=2){const x=this.it(id);x.st=7;x.learned=today();x.iv=0;x.due=addDays(today(),VC_IV[0]);x.fails=0;up=true;toast("Gelernt: "+VOCI[id].name+". Sie taucht in deinem freien Spiel auf.");burst(80)}});
     if(up)this.ensure();if(ch||up)saveSettings();return ch||up},
-  stopSound(){clearInterval(this.timer);this.bt.forEach(clearTimeout);this.bt=[]},
+  stopSound(){clearInterval(this.timer);this.bt.forEach(clearTimeout);this.bt=[];this.hearStop()},
+  hearStop(){(this.hearT||[]).forEach(clearTimeout);this.hearT=[];this.hearI=null},
   stop(){const st=this.st;if(st&&st.mode==="loop")this.saveLoop();this.st=null;this.stopSound();Metro.stop();if(st&&st.mode==="loop")stopAll();if($("#vcEx")&&this.ex)this.renderEx()}
 };
 
