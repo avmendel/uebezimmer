@@ -198,6 +198,11 @@ details summary{cursor:pointer;color:var(--muted);font-size:.9rem}
 .trstep.cur{font-weight:600;color:var(--accent)}
 .lkline{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;font-family:var(--display);font-size:1.6rem}
 .lksyl.ok{color:var(--good)}
+.lksyl{display:inline-flex;flex-direction:column;align-items:center;line-height:1.1}
+.lksyl .lkbeat{font-family:var(--body,inherit);font-size:.75rem;opacity:.7;margin-top:2px}
+.lksyl .lkdev{font-family:var(--body,inherit);font-size:.75rem;font-weight:600;margin-top:1px}
+.lksyl.late,.lksyl.early{color:var(--bad)}
+.lksyl.near{color:#c98a1c}
 .vcwork{display:flex;flex-direction:column;gap:10px}
 .hslist{padding-left:1.2em;display:flex;flex-direction:column;gap:6px;margin:6px 0}
 .hslist li.done{color:var(--muted)}
@@ -3678,8 +3683,10 @@ const HL_STAGES=[{k:"rf",t:"Rechte Hand: die Figur",h:"r",fig:true},{k:"lf",t:"L
 const hx=s=>{const a=[];for(let i=0;i<s.length;i+=2)a.push(parseInt(s.substr(i,2),16));return a};
 const HL={cache:{},st:null,
   data(n){if(!HANON_DATA[n])return null;if(!this.cache[n]){const d=HANON_DATA[n];this.cache[n]={r:hx(d.r),l:hx(d.l),rf:d.rf,lf:d.lf}}return this.cache[n]},
-  stage(n){const H=hanonInit();H.learn=H.learn||{};return H.learn[n]===undefined?0:H.learn[n]},
-  learning(n){return !!(this.st&&this.st.part&&this.st.n===n)},
+  /* Neue Nummer: rechte Hand ganz (auf- und abwärts), linke Hand ganz, beide zusammen ohne Tempo; danach Metronom. Die Figur-Stufen 0/1 werden übersprungen. */
+  stage(n){const H=hanonInit();H.learn=H.learn||{};return H.learn[n]===undefined?2:H.learn[n]},
+  needs(n){const H=hanonInit();return !!HANON_DATA[n]&&!H.done[n]&&!H.bpm[n]&&this.stage(n)<HL_STAGES.length},
+  learning(n){return !!(this.st&&this.st.n===n)},
   /* Teilschleife: Problemtakte a..b beide Hände, ohne Tempo, zweimal fehlerfrei */
   part(n,a,b){const D=this.data(n);if(!D)return;const L=Math.ceil(D.r.length/16);a=Math.max(0,a);b=Math.min(L-1,b);const H=hanonInit();H.partSt={n,a,b};saveSettings();
     this.st={n,s:4,part:[a,b],off:a*16,seq:this.seq(n,4).slice(a*16,(b+1)*16),pos:0,got:[],errs:0,errAt:-1,clean:0,win:-1,rep:0};Host.mountCur()},
@@ -3735,10 +3742,14 @@ const Hanon={timed:true,running:false,buf:[],okRun:0,failRun:0,good:0,which:null
     const bt=$("#hPart");if(bt)bt.onclick=()=>{this.stop();HL.part(this.num(),best.a,best.b)}},
   mount(el){const H=this.H(),n=this.num(),rv=this.review(),isRev=n!==H.cur;
     if(!isRev&&!HL.st&&H.partSt&&H.partSt.n===n){const p=H.partSt,D=HL.data(n);if(D){HL.st={n,s:4,part:[p.a,p.b],off:p.a*16,seq:HL.seq(n,4).slice(p.a*16,(p.b+1)*16),pos:0,got:[],errs:0,errAt:-1,clean:0,win:-1,rep:0}}}
+    if(!isRev&&(!HL.st||HL.st.n!==n)&&HL.needs(n))HL.begin(n);
     if(!isRev&&HL.learning(n)){this.stop();el.innerHTML=`<div class="stage"><div class="keyname">Hanon Nr. ${n}</div><div class="small" id="hlHead"></div><div class="sheet" id="hlSheet"></div><p class="small muted" id="hlInfo"></p><div class="fb" id="hlFb"></div>
-      <p class="small muted">Nur die Takte, die eben gehakt haben. Danach spielst du wieder die ganze Übung im Takt.</p></div>
-      <div class="row"><button class="btn" id="hlDemo" type="button">Vorspielen</button><button class="btn" id="hlBack" type="button">Zurück zum Ganzen</button></div>`;
-      $("#hlDemo").onclick=()=>HL.demo();$("#hlBack").onclick=()=>{H.partSt=null;saveSettings();HL.st=null;Host.mountCur()};
+      <p class="small muted">${HL.st.part?"Nur die Takte, die eben gehakt haben. Danach spielst du wieder die ganze Übung im Takt.":"Neue Nummer zum Reinkommen: erst rechts allein auf- und abwärts, dann links allein, dann beide zusammen, alles ohne Metronom. Danach startet das Metronom bei 52 und wird mit jedem gleichmäßigen Durchgang schneller."}</p></div>
+      <div class="row"><button class="btn" id="hlDemo" type="button">Vorspielen</button>${HL.st.part?'<button class="btn" id="hlBack" type="button">Zurück zum Ganzen</button>':'<button class="btn" id="hlSkip" type="button">Schritt überspringen</button><button class="btn" id="hlMetro" type="button">Gleich mit Metronom</button>'}</div>`;
+      $("#hlDemo").onclick=()=>HL.demo();
+      if($("#hlBack"))$("#hlBack").onclick=()=>{H.partSt=null;saveSettings();HL.st=null;Host.mountCur()};
+      if($("#hlSkip"))$("#hlSkip").onclick=()=>HL.skip();
+      if($("#hlMetro"))$("#hlMetro").onclick=()=>{H.learn=H.learn||{};H.learn[n]=HL_STAGES.length;saveSettings();HL.st=null;Host.mountCur()};
       HL.draw(true);return}
     el.innerHTML=`<div class="stage"><div class="keyname">Hanon Nr. ${n}${isRev?" · Wiederholung":""}</div>
     <p class="small">Gleich das Ganze: beide Hände, auf- und abwärts, langsam zum Metronom. Unter den Noten siehst du danach, welche Takte haken. Die übst du kurz einzeln und gehst dann zurück ins Ganze. Locker aus den Fingern, Handgelenk ruhig. Wird es eng in Hand oder Unterarm: Pause.</p>
@@ -4535,6 +4546,10 @@ const VOCI=Object.fromEntries(VOC.map(v=>[v.id,v]));
 const vcMed=a=>{if(!a.length)return null;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
 const vcMean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 const vcSd=a=>{const m=vcMean(a);return a.length>1?Math.sqrt(a.reduce((x,y)=>x+(y-m)*(y-m),0)/(a.length-1)):0};
+const vcBeats=v=>Licks.ev({n:v.n},60,60).map(e=>{const t=Math.round(e.t*1000)/1000,b=Math.floor(t+1e-6),f=t-b;return (b+1)+(Math.abs(f)<.02?"":Math.abs(f-.25)<.02?"e":Math.abs(f-.5)<.02||Math.abs(f-.667)<.02?"+":Math.abs(f-.75)<.02?"a":"")});
+/* Bewertung je Ton im Takt: wie in melEnd (gut bis 110 ms, Grenze 260 ms) */
+const vcDevCls=d=>{const a=Math.abs(d);return a<=110?"ok":a<=260?"near":d<0?"early":"late"};
+const vcDevTxt=d=>{const a=Math.round(Math.abs(d));return a<=40?"✓":(d<0?"−":"+")+a};
 const vcSyl=v=>v.k==="m"?v.n.map(x=>lkSyl(x[0])).join(" "):v.seq.map(([d,t,b,sfx])=>hrRom(d,{dom7:"7",m7:"m7",maj7:"maj7",six:"Dur",m6:"Moll",m7b5:"ø",dim7:"°"}[t])).join(" – ");
 const vcChords=(v,k)=>v.seq.map(([d,t,b,sfx])=>({c:shCh(k+d,t,sfx),bars:b}));
 const vcEqT=(a,b)=>a===b||(["m6","dim7"].includes(a)&&["m6","dim7"].includes(b))||(["maj7","six"].includes(a)&&["maj7","six"].includes(b));
@@ -4647,7 +4662,10 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],
     const fb='<div class="fb '+(st&&st.fbc||"")+'">'+esc(st&&st.fb||"")+'</div>';
     if(st&&st.mode==="loop"){const C=st.ctx;el.innerHTML='<div class="stage"><div class="muted small">'+esc(C.name)+' · Takt '+(st.bar+1)+' von '+C.bars.length+' · Durchgang '+(st.chorus+1)+'</div><div class="chord">'+esc(st.bar>=0?shName(shCh(C.key+C.bars[st.bar][0],C.bars[st.bar][1],C.bars[st.bar][2])):"·")+'</div><div class="lkbars" style="grid-template-columns:repeat('+C.bars.length+',minmax(0,1fr))">'+C.bars.map((b,i)=>'<span class="'+(st.bres&&st.bres[i]===1?"me":"")+(i===st.bar?" cur":"")+'">'+esc(shName(shCh(C.key+b[0],b[1],b[2])))+'</span>').join("")+'</div>'+
       (v.k==="m"?'<div class="lkline">'+v.n.map(n=>'<span class="lksyl">'+lkSyl(n[0])+'</span>').join("")+'</div>':'')+'<div class="small">'+(st.found||[]).slice(-6).map(f=>esc(f)).join(" · ")+'</div>'+fb+'</div>';return}
-    if(v.k==="m"){const i=st?(st.mode==="mel-u"?st.i:(st.got||[]).length):0;el.innerHTML='<div class="stage"><div class="muted small">Tonart '+KEYNAME[k]+' · do = '+KEYNAME[k]+(st&&st.mode==="mel-t"?" · "+st.bpm+" BPM":"")+'</div><div class="lkline">'+v.n.map((n,j)=>'<span class="lksyl'+(st&&j<i?" ok":"")+'">'+lkSyl(n[0])+'</span>').join("")+'</div>'+fb+'</div>';return}
+    if(v.k==="m"){const i=st?(st.mode==="mel-u"?st.i:(st.got||[]).length):0,bt=vcBeats(v),R=!st&&this.melRes&&this.melRes.id===this.ex.id?this.melRes:null,timed=(st&&st.mode==="mel-t")||!!R||this.it(this.ex.id).st===2;
+      const cell=(n,j)=>{let c=st&&j<i?" ok":"",dv="";if(R&&R.d[j]!=null){c=" "+vcDevCls(R.d[j]);dv='<span class="lkdev">'+vcDevTxt(R.d[j])+'</span>'}else if(R&&R.wrong===j){c=" late";dv='<span class="lkdev">falsch</span>'}
+        return '<span class="lksyl'+c+'"><span>'+lkSyl(n[0])+'</span>'+(timed?'<span class="lkbeat">'+bt[j]+'</span>':'')+dv+'</span>'};
+      el.innerHTML='<div class="stage"><div class="muted small">Tonart '+KEYNAME[k]+' · do = '+KEYNAME[k]+(st&&st.mode==="mel-t"?" · "+st.bpm+" BPM":"")+'</div><div class="lkline">'+v.n.map(cell).join("")+'</div>'+(timed?'<p class="small muted">Unter jeder Silbe die Zählzeit (+ = Swing-Achtel, etwas später als die Mitte). Nach dem Durchgang steht dort die Abweichung je Ton in ms: + zu spät, − zu früh.</p>':'')+fb+'</div>';return}
     const ch=vcChords(v,k),ci=st&&st.ci!=null?Math.min(st.ci,(st.seq||ch).length-1):0,seq=st&&st.seq?st.seq:ch.map(c=>c);
     el.innerHTML='<div class="stage"><div class="muted small">Tonart '+KEYNAME[k]+(st&&st.mode==="harm-t"?" · "+st.bpm+" BPM":"")+'</div><div class="chord">'+esc(shName(seq[ci].c))+'</div><div class="small muted">'+(seq[ci+1]?"danach "+esc(shName(seq[ci+1].c)):"Schluss")+'</div><div class="lkline">'+seq.map((c,j)=>'<span class="lksyl'+(st&&st.res&&st.res[j]===1?" ok":"")+'">'+esc(shName(c.c))+'</span>').join(" ")+'</div>'+fb+'</div>'},
   hear(v,k){if(v.k==="m"){const ev=Licks.ev({n:v.n},k,80),t0=Licks.tonic(k),end=ev.reduce((a,e)=>Math.max(a,e.t+e.d),0);ev.push({n:t0-24,t:0,d:end,v:46});playSeq(ev,true);return}
@@ -4658,7 +4676,7 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],
     if(s===1){this.st=v.k==="m"?{mode:"mel-u",k,i:0,errs:0,t0:0,fb:"Leg los. Tonart "+KEYNAME[k]+".",fbc:""}:{mode:"harm-u",k,seq:vcChords(v,k),ci:0,errs:0,shown:performance.now(),ms:[],prev:null,res:[],fb:"Greif "+shName(vcChords(v,k)[0].c)+".",fbc:""};say("In "+DE[k]+".",true);this.renderEx();return}
     if(s===4||s===5)return this.loop();
     this.timed(k,x.bpm)},
-  timed(k,bpm){const v=VOCI[this.ex.id],beat=60/bpm;Metro.meter=4;Metro.start(bpm,true);const beatMs=beat*1000;
+  timed(k,bpm){this.melRes=null;const v=VOCI[this.ex.id],beat=60/bpm;Metro.meter=4;Metro.start(bpm,true);const beatMs=beat*1000;
     if(v.k==="m"){const ev=Licks.ev({n:v.n},k,bpm);this.st={mode:"mel-t",k,bpm,beatMs,exp:ev.map(e=>e.t*1000),pcs:v.n.map(n=>mod(Licks.tonic(k)+n[0],12)),got:[],base:null,fb:"Einzählen … dann ab einer Eins spielen.",fbc:""}}
     else{const ch=vcChords(v,k),one=ch.reduce((a,c)=>a+c.bars*4,0),reps=one>=16?1:2,seq=[];let b=0;for(let r=0;r<reps;r++)ch.forEach(c=>{seq.push({c:c.c,b0:b,beats:c.bars*4});b+=c.bars*4});
       this.st={mode:"harm-t",k,bpm,beatMs,seq,total:b,ci:0,res:[],got:[],dev:[],wrong:[],wt:[],prev:null,vel:[],fb:"Einzählen …",fbc:""}}
@@ -4688,10 +4706,10 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],
   melEnd(){const st=this.st,id=this.ex.id,x=this.it(id),v=VOCI[id];const d=st.got.map((g,i)=>g.ts-(st.base+st.exp[i])),ad=d.map(Math.abs),med=vcMed(ad),mx=Math.max(...ad),vel=st.got.map(g=>g.v);
     const ok=med<=110&&mx<=260;clearInterval(this.timer);Metro.stop();
     this.log(id,{ok,k:st.k,bpm:st.bpm,err:st.errs||0,dev:Math.round(med),bias:Math.round(vcMean(d)),vel:Math.round(vcMean(vel)),vsd:Math.round(vcSd(vel))});
-    this.st=null;if(this.ex.review)return this.review(id,ok);
+    this.melRes={id,d:d.slice(),wrong:null};this.st=null;if(this.ex.review)return this.review(id,ok);
     if(ok){if(x.st===3)x.runs["k"+st.k]=1;else x.runs.n=(x.runs.n||0)+1;good()}else bad();saveSettings();
     if(x.st===3?v.keys.every(q=>x.runs["k"+q]):(x.runs.n||0)>=this.need(x))return this.passStage(id);
-    const bias=vcMean(d);this.renderEx();const f=$("#vcStage .fb");if(f){f.className="fb "+(ok?"ok":"no");f.textContent=(ok?"Sauber im Takt":"Töne richtig, Timing noch zu ungenau")+": ±"+Math.round(med)+" ms"+(Math.abs(bias)>25?", eher "+(bias<0?"zu früh":"zu spät"):"")+". Nochmal starten."}},
+    const bias=vcMean(d);this.renderEx();const f=$("#vcStage .fb");if(f){f.className="fb "+(ok?"ok":"no");const wi=ad.indexOf(mx),bt=vcBeats(v);f.textContent=(ok?"Sauber im Takt":"Töne richtig, Timing noch zu ungenau")+": ±"+Math.round(med)+" ms"+(Math.abs(bias)>25?", eher "+(bias<0?"zu früh":"zu spät"):"")+(!ok?". Am weitesten daneben: "+lkSyl(v.n[wi][0])+" auf "+bt[wi]+" ("+vcDevTxt(d[wi])+" ms)":"")+". Nochmal starten."}},
   /* ---- Schleife für Stufe 4 und 5 ---- */
   loop(){const id=this.ex.id,v=VOCI[id],x=this.it(id),C=VC_CTX[v.ctx],bpm=this.loopBpm(x,v),b=60/bpm,c=ac();this.stopSound();
     this.st={mode:"loop",ctx:C,k:C.key,bpm,beatMs:b*1000,bar:-1,chorus:0,bars:[],rh:[],ons:[],found:[],hits:[],bres:[],bb:[],prev:null,t0:performance.now(),fb:"Einzählen …",fbc:""};
@@ -4738,7 +4756,7 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],
           if((x.runs.n||0)>=2)return this.passStage(id);this.st={mode:"mel-u",k:st.k,i:0,errs:0,fb:clean?"Sauber. Noch einmal.":"Durch, aber mit Fehler. Noch einmal ohne.",fbc:clean?"ok":"no"};return this.renderEx()}this.draw();return}
       st.errs++;bad();st.fb="Falscher Ton ("+KEYNAME[pc]+"). Von vorn.";st.fbc="no";st.i=pc===exp[0]?1:0;this.draw();return}
     if(st.mode==="mel-t"){if(ts<Metro.t0p-150)return;if(st.base==null){const bi=Math.round((ts-Metro.t0p)/st.beatMs);st.base=Metro.t0p+bi*st.beatMs-(st.exp[0]||0)}
-      st.got.push({n,ts,v});const i=st.got.length-1,pc=mod(n,12);if(pc!==st.pcs[i]){bad();return this.melFail("Falscher Ton ("+KEYNAME[pc]+"). Neu ab einer Eins.")}
+      st.got.push({n,ts,v});const i=st.got.length-1,pc=mod(n,12);if(pc!==st.pcs[i]){bad();const V=VOCI[this.ex.id];this.melRes={id:this.ex.id,d:st.got.slice(0,i).map((g,q)=>g.ts-(st.base+st.exp[q])),wrong:i};return this.melFail("Ton "+(i+1)+" falsch: "+KEYNAME[pc]+" statt "+lkSyl(V.n[i][0])+" ("+KEYNAME[st.pcs[i]]+"). Neu ab einer Eins.")}
       if(st.got.length>=st.pcs.length)return this.melEnd();this.draw()}},
   harmU(){const st=this.st;setTimeout(()=>{if(this.st!==st)return;const x=st.seq[st.ci],H=[...held.keys()],m=shMatch(H,x.c),V=VOCI[this.ex.id];
       if(m.ok){const rh=shRH(H,x.c);if(V.lead&&st.prev&&shLeap(st.prev,rh)>2){st.errs++;bad();st.fb="Zu weiter Weg rechts ("+shLeap(st.prev,rh)+" Halbtöne). Näher liegenden Griff nehmen.";st.fbc="no";this.draw();return}
