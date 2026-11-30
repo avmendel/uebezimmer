@@ -3100,7 +3100,7 @@ function playAt(ev){const c=ac();ev.forEach(e=>{if(outPort){const p=performance.
 const a2p=t=>performance.now()+(t-ac().currentTime)*1000;
 const tonicOf=k=>60+mod(k+5,12)-5;
 
-const RC={"I":{r:0,iv:[0,4,7]},"ii":{r:2,iv:[0,3,7]},"iii":{r:4,iv:[0,3,7]},"IV":{r:5,iv:[0,4,7]},"V":{r:7,iv:[0,4,7]},"vi":{r:9,iv:[0,3,7]},"♭VII":{r:10,iv:[0,4,7]},
+const RC={"i":{r:0,iv:[0,3,7]},"I":{r:0,iv:[0,4,7]},"ii":{r:2,iv:[0,3,7]},"iii":{r:4,iv:[0,3,7]},"IV":{r:5,iv:[0,4,7]},"V":{r:7,iv:[0,4,7]},"vi":{r:9,iv:[0,3,7]},"♭VII":{r:10,iv:[0,4,7]},
   "iv":{r:5,iv:[0,3,7]},"Imaj7":{r:0,iv:[0,4,7,11]},"ii7":{r:2,iv:[0,3,7,10]},"iii7":{r:4,iv:[0,3,7,10]},"V7":{r:7,iv:[0,4,7,10]},"vi7":{r:9,iv:[0,3,7,10]},
   "VI7":{r:9,iv:[0,4,7,10]},"iiø7":{r:2,iv:[0,3,6,10]},"V7♭9":{r:7,iv:[0,4,10,13]},"im7":{r:0,iv:[0,3,7,10]},"♭II7":{r:1,iv:[0,4,7,10]}};
 const RSY={"I":"do","ii":"re","iii":"mi","IV":"fa","V":"so","vi":"la","♭VII":"te"};
@@ -3188,6 +3188,11 @@ const DIA=[-5,-3,-1,0,2,4,5,7,9,11,12];
 const LOW=[-5,-3,-1,0,2,4,5,7];
 
 /* ---------- Melodien hören ---------- */
+/* Moll (do-basiert): mi→me, la→le, ti→te; die chromatischen Extras werden zu ti (Leitton), fi und la */
+const MIN_MAP={0:0,1:1,2:2,3:11,4:3,5:5,6:6,7:7,8:8,9:8,10:9,11:10};
+const toMinor=x=>{const o=mod(x,12);return x-o+MIN_MAP[o]};
+function cadenceEvMin(t,t0){return [[-12,0,3,7],[-7,0,5,8],[-5,-1,2,7],[-12,0,3,7]].flatMap((ch,i)=>ch.map(x=>({n:t+x,t:t0+i*.6,d:.55,v:58})))}
+const EAR_MIN_FROM=5;
 const EAR_LV=[
   {pool:[0,2,4],len:3,step:4,d:"do · re · mi, drei Töne"},
   {pool:[0,2,4,5,7],len:3,step:4,d:"do bis so, drei Töne"},
@@ -3204,28 +3209,35 @@ const Ear={st:null,auto:false,timer:null,
     <p class="muted small">Hör die Kadenz, sing die Melodie auf Silben mit, dann spiel sie nach (Oktave egal) oder tipp die Silben.</p>
     <div class="slots" id="eSlots"></div><div class="fb" id="eFb"></div><div class="answers" id="ePad"></div></div>
     <div class="row"><button class="btn primary" id="eNew" type="button">Neue Aufgabe</button><button class="btn" id="eAgain" type="button">Nochmal</button><button class="btn" id="eCad" type="button">Kadenz + Melodie</button><button class="btn" id="eUndo" type="button">Zurück</button>
-    <label class="small muted">Tonart <select id="eKeyMode"><option value="rand">wechselnd</option><option value="C">immer C-Dur</option></select></label></div>`;
+    <label class="small muted">Tonart <select id="eKeyMode"><option value="rand">wechselnd</option><option value="C">immer C</option></select></label>
+    <label class="small muted">Tongeschlecht <select id="eMin"><option value="dur">Dur</option><option value="moll"${lvl("ear")<EAR_MIN_FROM?" disabled":""}>Moll</option><option value="mix"${lvl("ear")<EAR_MIN_FROM?" disabled":""}>gemischt</option></select></label></div>
+    <p class="small muted" id="eMinHint">${lvl("ear")<EAR_MIN_FROM?"Moll-Melodien (do re me fa sol le te) werden ab Stufe "+EAR_MIN_FROM+" freigeschaltet.":"Moll ist do-basiert: do re me fa sol le te, Kadenz i – iv – V – i."}</p>`;
     $("#eNew").onclick=()=>this.next();$("#eAgain").onclick=()=>this.again(false);$("#eCad").onclick=()=>this.again(true);$("#eUndo").onclick=()=>this.undo();
-    $("#eKeyMode").value=S.keyMode;$("#eKeyMode").onchange=e=>{S.keyMode=e.target.value;saveSettings()};this.pad();if(this.st)this.slots()},
+    $("#eKeyMode").value=S.keyMode;$("#eKeyMode").onchange=e=>{S.keyMode=e.target.value;saveSettings()};
+    $("#eMin").value=this.mm();$("#eMin").onchange=e=>{S.earMode=e.target.value;saveSettings();this.st=null;this.pad();$("#eSlots").innerHTML=""};this.pad();if(this.st)this.slots()},
+  mm(){return lvl("ear")>=EAR_MIN_FROM&&(S.earMode==="moll"||S.earMode==="mix")?S.earMode:"dur"},
+  minNow(){return this.st?!!this.st.minor:this.mm()==="moll"},
   lv(){return EAR_LV[lvl("ear")-1]},
-  pad(){const L=this.lv(),deg=[...new Set(L.pool.map(x=>mod(x,12)))].sort((a,b)=>a-b);
+  pad(){const L=this.lv(),mi=this.minNow(),deg=[...new Set(L.pool.map(x=>mod(mi?toMinor(x):x,12)))].sort((a,b)=>a-b);
     solPad($("#ePad"),deg,x=>{const t=this.st?this.st.tonic:60,n=t+x;synthNote(n,ac().currentTime+.01,.45,80);if(performance.now()>=busyUntil)this.on(n)})},
   melEv(off){const s=this.st,L=EAR_LV[s.lv-1];let t=off;return s.mel.map((x,i)=>{const d=L.rh?s.dur[i]*60/90:.62;const e={n:s.tonic+x,t,d:d*.9,v:84};t+=d;return e})},
-  accEv(off){return EAR_LV[this.st.lv-1].rh?compEv(this.st.key,["I","IV","V","I"],90,off,2).map(e=>Object.assign(e,{v:Math.round(e.v*.7)})):[]},
+  cad(){return (this.st.minor?cadenceEvMin:cadenceEv)(this.st.tonic,0)},
+  accEv(off){return EAR_LV[this.st.lv-1].rh?compEv(this.st.key,this.st.minor?["i","iv","V","i"]:["I","IV","V","I"],90,off,2).map(e=>Object.assign(e,{v:Math.round(e.v*.7)})):[]},
   next(){
     clearTimeout(this.timer);stopAll();let key=S.keyMode==="C"?0:Math.floor(Math.random()*12);if(this.st&&S.keyMode!=="C"&&key===this.st.key)key=mod(key+5,12);
-    const L=this.lv(),tonic=tonicOf(key);this.st={lv:lvl("ear"),key,tonic,mel:genMel(L.pool,L.len,L.step,lvl("ear")<=2?0:rnd([0,4,7])),dur:L.rh?genDur(L.len,8):null,inp:[],done:false,t0:0};
-    $("#eKey").textContent=PC[key]+"-Dur";$("#eFb").textContent="";$("#eFb").className="fb";this.pad();this.slots();
-    this.st.t0=performance.now()+playSeq(cadenceEv(tonic,0).concat(this.melEv(2.9),this.accEv(2.9)));
+    const L=this.lv(),tonic=tonicOf(key),m=this.mm(),minor=m==="moll"||(m==="mix"&&Math.random()<.5),mel=genMel(L.pool,L.len,L.step,lvl("ear")<=2?0:rnd([0,4,7]));
+    this.st={lv:lvl("ear"),key,tonic,minor,mel:minor?mel.map(toMinor):mel,dur:L.rh?genDur(L.len,8):null,inp:[],done:false,t0:0};
+    $("#eKey").textContent=PC[key]+(minor?"-Moll":"-Dur");$("#eFb").textContent="";$("#eFb").className="fb";this.pad();this.slots();
+    this.st.t0=performance.now()+playSeq(this.cad().concat(this.melEv(2.9),this.accEv(2.9)));
   },
-  again(withCad){if(!this.st)return this.next();playSeq(withCad?cadenceEv(this.st.tonic,0).concat(this.melEv(2.9),this.accEv(2.9)):this.melEv(0).concat(this.accEv(0)))},
+  again(withCad){if(!this.st)return this.next();playSeq(withCad?this.cad().concat(this.melEv(2.9),this.accEv(2.9)):this.melEv(0).concat(this.accEv(0)))},
   slots(){const s=this.st,el=$("#eSlots");if(!el||!s)return;el.innerHTML=s.mel.map((x,i)=>{const p=s.inp[i];let cls="slot";if(s.done)cls+=(p!==undefined&&mod(p-s.tonic-x,12)===0)?" ok":" no";else if(i===s.inp.length)cls+=" cur";
     return "<div class=\""+cls+"\"><span class=\"sy\">"+(s.done?SOL[mod(x,12)]:"·")+"</span><span class=\"pl\">"+(p!==undefined?SOL[mod(p-s.tonic,12)]:"")+"</span></div>"}).join("")},
   on(n){const s=this.st;if(!s||s.done)return;s.inp.push(n);if(s.inp.length>=s.mel.length)this.eval();else this.slots()},
   undo(){const s=this.st;if(!s||s.done||!s.inp.length)return;s.inp.pop();this.slots()},
   eval(){
     stopAll();const s=this.st;s.done=true;const ok=s.mel.every((x,i)=>mod(s.inp[i]-s.tonic-x,12)===0);
-    Stats.add("ear",ok,performance.now()-s.t0);if(ok){good();if(lvl("ear")>=4&&s.mel.length>(S.best.earLen||0))S.best.earLen=s.mel.length}else bad();
+    Stats.add("ear",ok,performance.now()-s.t0);if(s.minor){S.earMin=S.earMin||{n:0,ok:0};S.earMin.n++;if(ok)S.earMin.ok++}if(ok){good();if(lvl("ear")>=4&&s.mel.length>(S.best.earLen||0))S.best.earLen=s.mel.length}else bad();
     const fb=$("#eFb");if(fb){fb.className="fb "+(ok?"ok":"no");fb.textContent=ok?"Richtig":"Nicht ganz. Hör die Lösung:"}
     this.slots();const up=adapt("ear",ok);
     let wait=1500;if(!ok)wait+=playSeq(this.melEv(.3))+500;
