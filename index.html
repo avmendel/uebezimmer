@@ -5396,13 +5396,16 @@ const Mel={i:0,rec:null,recT:null,run:null,tap:null,
   phs(K){return MEL_PH[K.sc]||[]},
   doneOf(K,p){const P=this.P(),k=phKey(p);return K.ex.mel==="hear"?!!P.sung[k]:K.ex.mel==="find"?!!(P.mel[k]&&P.mel[k].n.length):false},
   sec(p){return Player.secs.find(s=>s.name===phName(p))||null},
-  async file(){if(Player.cur)return Player.cur;const f=await IDB.get("files","mel:"+Trainer.id);if(f){try{Player.add([f]);await Player.open(f)}catch(e){}}return Player.cur},
+  /* Nur die für diesen Song gewählte Aufnahme verwenden, nicht einfach die gerade im Hörplayer offene Datei (sonst lief z. B. Stand By Me aus dem Heraushören unter Autumn Leaves). */
+  async file(){const want=await IDB.get("files","mel:"+Trainer.id);
+    if(want){if(Player.cur&&Player.key(Player.cur)===Player.key(want))return Player.cur;try{Player.add([want]);const g=Player.files.find(x=>Player.key(x)===Player.key(want))||want;await Player.open(g)}catch(e){}return Player.cur&&Player.key(Player.cur)===Player.key(want)?Player.cur:null}
+    return null},
   async pickFile(f){if(!f)return;IDB.put("files","mel:"+Trainer.id,f);Player.add([f]);await Player.open(f);this.render()},
   enter(K){const phs=this.phs(K);const k=phs.findIndex(p=>!this.doneOf(K,p));this.i=k<0?0:k;this.run=null;this.stopRec(true)},
   stop(){Sing.micStop();this.stopRec(true);this.run=null;this.tap=null;if(Player.audio&&!Player.audio.paused)Player.pause()},
   async render(){const K=Trainer.key(Trainer.ex),st=$("#trStage"),ctl=$("#trCtl");if(!st||!ctl)return;const f=await this.file();
     const phs=this.phs(K),P=this.P(),p=phs[this.i];
-    const chips='<div class="row">'+phs.map((q,j)=>'<button class="btn'+(j===this.i?' primary':'')+'" data-ph="'+j+'" type="button">'+(this.doneOf(K,q)?"✓ ":"")+"Takt "+(q[0]+1)+"–"+(q[1]+1)+'</button>').join("")+'</div>';
+    const chips=(f?'<p class="small muted">Aufnahme: '+esc(f.name)+' · <label class="linkbtn" for="melFile2">andere wählen</label><input type="file" id="melFile2" accept="audio/*,.mp3,.m4a,.aac,.wav" hidden></p>':'')+'<div class="row">'+phs.map((q,j)=>'<button class="btn'+(j===this.i?' primary':'')+'" data-ph="'+j+'" type="button">'+(this.doneOf(K,q)?"✓ ":"")+"Takt "+(q[0]+1)+"–"+(q[1]+1)+'</button>').join("")+'</div>';
     const off=recOff(),segP=p?Trainer.segs().filter(s=>s.bar>=p[0]&&s.bar<=p[1]):[],chords=segP.map(s=>recChord(s.name)).join(" · ")+(off&&segP.length?" (in "+minName(Sing.P().doPc)+", wie deine Aufnahme; im Song: "+segP.map(s=>s.name).join(" · ")+")":"");
     let body="",btns="";
     const needFile=K.ex.mel!=="play";
@@ -5436,7 +5439,7 @@ const Mel={i:0,rec:null,recT:null,run:null,tap:null,
     const spb=document.getElementById("melSplit");if(spb)spb.onclick=()=>{ac();this.split(K,p)};
     st.querySelectorAll("[data-ph]").forEach(b=>b.onclick=()=>{this.stop();Sing.lastSung=null;Sing.lastP=null;this.i=+b.dataset.ph;Player.a=Player.b=null;this.render()});
     const on=(id,fn)=>{const e=document.getElementById(id);if(e)e.onclick=()=>{ac();lastInput=performance.now();fn()}};
-    const fi=$("#melFile");if(fi)fi.onchange=e=>this.pickFile(e.target.files[0]);
+    const fi=$("#melFile");if(fi)fi.onchange=e=>this.pickFile(e.target.files[0]);const fi2=$("#melFile2");if(fi2)fi2.onchange=e=>{this.stop();this.pickFile(e.target.files[0])};
     on("melPlay",()=>{const el=Player.el();if(el.paused)Player.play();else Player.pause();this.tickUi()});
     on("melBack",()=>{const el=Player.el();el.currentTime=Math.max(0,el.currentTime-5);this.render()});
     on("melA",()=>{Player.a=Player.el().currentTime;this.render()});
