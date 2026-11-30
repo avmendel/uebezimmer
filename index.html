@@ -5406,7 +5406,7 @@ const Mel={i:0,rec:null,recT:null,run:null,tap:null,
   async render(){const K=Trainer.key(Trainer.ex),st=$("#trStage"),ctl=$("#trCtl");if(!st||!ctl)return;const f=await this.file();
     const phs=this.phs(K),P=this.P(),p=phs[this.i];
     const chips=(f?'<p class="small muted">Aufnahme: '+esc(f.name)+' · <label class="linkbtn" for="melFile2">andere wählen</label><input type="file" id="melFile2" accept="audio/*,.mp3,.m4a,.aac,.wav" hidden></p>':'')+'<div class="row">'+phs.map((q,j)=>'<button class="btn'+(j===this.i?' primary':'')+'" data-ph="'+j+'" type="button">'+(this.doneOf(K,q)?"✓ ":"")+"Takt "+(q[0]+1)+"–"+(q[1]+1)+'</button>').join("")+'</div>';
-    const off=recOff(),segP=p?Trainer.segs().filter(s=>s.bar>=p[0]&&s.bar<=p[1]):[],chords=segP.map(s=>recChord(s.name)).join(" · ")+(off&&segP.length?" (in "+minName(Sing.P().doPc)+", wie deine Aufnahme; im Song: "+segP.map(s=>s.name).join(" · ")+")":"");
+    const off=recOff(),segP=p?Trainer.segs().filter(s=>s.bar>=p[0]&&s.bar<=p[1]):[],chords=segP.map(s=>recChord(s.name)).join(" · ")+(off&&segP.length?" (in "+minName(Sing.P().doPc)+", der Tonart deiner Aufnahme)":"");
     let body="",btns="";
     const needFile=K.ex.mel!=="play";
     if(needFile&&!f){body='<p>Wähl zuerst die Aufnahme, aus der du die Melodie heraushörst. Am besten eine Version, in der die Melodie klar gesungen oder gespielt wird, zum Beispiel Sinatra. Die App merkt sich die Datei auf diesem Gerät.</p>';
@@ -5444,11 +5444,13 @@ const Mel={i:0,rec:null,recT:null,run:null,tap:null,
     on("melBack",()=>{const el=Player.el();el.currentTime=Math.max(0,el.currentTime-5);this.render()});
     on("melA",()=>{Player.a=Player.el().currentTime;this.render()});
     on("melB",async()=>{const t=Player.el().currentTime;if(Player.a===null||t<=Player.a+1){toast("Erst den Anfang setzen");return}Player.secs.push({name:phName(p),a:Player.a,b:t});Player.a=Player.b=null;await Player.saveSecs();Player.pause();toast("Phrase markiert");this.render()});
-    on("melH1",()=>{const s=this.sec(p);if(!s)return;Player.playRange(s.a,(s.a+s.b)/2,true);setTimeout(()=>this.render(),50)});
-    on("melH2",()=>{const s=this.sec(p);if(!s)return;Player.playRange((s.a+s.b)/2,s.b,true);setTimeout(()=>this.render(),50)});
+    on("melH1",()=>{const s=this.sec(p);if(!s)return;this.loopPlay(s.a,(s.a+s.b)/2,p);setTimeout(()=>this.render(),50)});
+    on("melH2",()=>{const s=this.sec(p);if(!s)return;this.loopPlay((s.a+s.b)/2,s.b,p);setTimeout(()=>this.render(),50)});
+    on("melDrone",()=>{const P2=this.P();P2.drone=!P2.drone;saveSettings();const s=this.sec(p);if(Player.audio&&!Player.audio.paused&&s&&Player.range)this.loopPlay(Player.range.a,Player.range.b,p);this.render()});
+    on("melFirst",()=>{const s=this.sec(p),L=Sing.list(p);if(!s||!L.length)return;Player.playRange(s.a,(s.a+s.b)/2,false);playSeq([{n:Sing.base(p)+L[0],t:.05,d:1.8,v:62}],true);setTimeout(()=>this.render(),50)});
     on("melDoTone",()=>{const b=Sing.base(p);playSeq([{n:b-12,t:.02,d:1.6,v:55},{n:b,t:.02,d:1.6,v:72}],true)});
     document.querySelectorAll("[data-hs]").forEach(b=>b.onclick=()=>{const P2=this.P(),k=phKey(p),a=(P2.hs=P2.hs||{})[k]=P2.hs[k]||[];a[+b.dataset.hs]=!a[+b.dataset.hs];saveSettings();this.render()});
-    on("melLoop",()=>{const s=this.sec(p);if(Player.audio&&!Player.audio.paused){Player.pause()}else Player.playRange(s.a,s.b,true);setTimeout(()=>this.render(),50)});
+    on("melLoop",()=>{const s=this.sec(p);if(Player.audio&&!Player.audio.paused){Player.pause()}else this.loopPlay(s.a,s.b,p);setTimeout(()=>this.render(),50)});
     on("melRate",()=>{Player.setRate(Player.el().playbackRate<.9?1:.75);this.render()});
     on("melRemark",async()=>{Player.secs=Player.secs.filter(s=>s.name!==phName(p));await Player.saveSecs();Player.pause();this.render()});
     on("melTapGo",()=>{Player.pause();const el=Player.el();el.currentTime=0;Player.range=null;Player.setRate(1);this.tap={k:0,t:[]};Player.play();this.render()});
@@ -5471,9 +5473,12 @@ const Mel={i:0,rec:null,recT:null,run:null,tap:null,
     Player.secs=Player.secs.filter(s=>s.name!==phName(p)&&s.name!==phName(nx));await Player.saveSecs();saveSettings();toast("Aufgeteilt. Markier jetzt beide Phrasen neu.");this.i=i;this.render()},
   expOf(ph){const off=recOff();return this.P().mel[phKey(ph)].n.map(n=>n-off)},
   songLine(K){const off=recOff(),P=this.P();return this.phs(K).filter(q=>P.mel[phKey(q)]).map(q=>P.mel[phKey(q)].n.map(n=>TRN[mod(n-off,12)]).join(" ")).join(" | ")},
+  /* Schleife abspielen; mit „Grundton dazu“ klingen auf jeder Eins leise do und sol der Aufnahme-Tonart mit */
+  loopPlay(a,b,p){const s=this.sec(p),bars=p?p[1]-p[0]+1:4,bd=s?(s.b-s.a)/bars:0;let last=-1;
+    Player.playRange(a,b,true,this.P().drone&&bd>0?t=>{const i=Math.floor((t-s.a)/bd+1e-3);if(i!==last&&t>=a-.02){last=i;const d=Sing.base(p)-12;playSeq([{n:d-12,t:0,d:bd*.9,v:40},{n:d,t:0,d:bd*.9,v:34},{n:d+7,t:0,d:bd*.9,v:30}],true)}}:null)},
   loopBtns(){const pl=Player.audio&&!Player.audio.paused,slow=Player.audio&&Player.audio.playbackRate<.9;
-    const K=Trainer.ex&&Trainer.key(Trainer.ex),hear=K&&K.ex.mel==="hear";
-    return '<button class="btn'+(pl?'':' primary')+'" id="melLoop" type="button">'+(pl?"Pause":"▶ Phrase in Schleife")+'</button>'+(hear?'<button class="btn" id="melH1" type="button">1. Hälfte</button><button class="btn" id="melH2" type="button">2. Hälfte</button><button class="btn" id="melDoTone" type="button">do anspielen</button>':'')+'<button class="btn" id="melRate" type="button">Tempo '+(slow?"75 %":"100 %")+'</button><button class="linkbtn" id="melRemark" type="button">Neu markieren</button><button class="linkbtn" id="melTapGo" type="button">Alle neu durchtippen</button>'},
+    const K=Trainer.ex&&Trainer.key(Trainer.ex),hear=K&&(K.ex.mel==="hear"||K.ex.mel==="find"),p=K?this.phs(K)[this.i]:null,L=p?Sing.list(p):[];
+    return '<button class="btn'+(pl?'':' primary')+'" id="melLoop" type="button">'+(pl?"Pause":"▶ Phrase in Schleife")+'</button>'+(hear?'<button class="btn" id="melH1" type="button">1. Hälfte</button><button class="btn" id="melH2" type="button">2. Hälfte</button><button class="btn" id="melDoTone" type="button">do anspielen</button><button class="btn" id="melDrone" type="button" aria-pressed="'+!!this.P().drone+'">Grundton dazu: '+(this.P().drone?"an":"aus")+'</button>'+(L.length?'<button class="btn" id="melFirst" type="button">Ersten Ton prüfen</button>':''):'')+'<button class="btn" id="melRate" type="button">Tempo '+(slow?"75 %":"100 %")+'</button><button class="linkbtn" id="melRemark" type="button">Neu markieren</button><button class="linkbtn" id="melTapGo" type="button">Alle neu durchtippen</button>'},
   tickUi(){clearTimeout(this.uiT);if(!Player.audio||Player.audio.paused)return;const K=Trainer.ex&&Trainer.key(Trainer.ex);if(!K||!K.ex.mel)return;const p=this.phs(K)[this.i];if(p&&!this.sec(p)){this.render();this.uiT=setTimeout(()=>this.tickUi(),500)}},
   async tapNow(){const tp=this.tap;if(!tp)return;tp.t.push(Player.el().currentTime);tp.k++;good();
     if(tp.k<MEL_TAPS.length)return this.render();
@@ -5522,7 +5527,7 @@ const Sing={mic:null,
   line(p){const el=$("#sylLine");if(!el)return;const L=this.list(p);el.textContent=L.length?L.map(sylName).join(" "):"noch leer";this.compare(p)},
   html(p){const P=this.P();this.ph=p;const maj=this.isMaj(p),w=this.mode()==="wandert";
     return '<div class="card" style="margin:10px 0"><div class="label">Deine Silben</div><p class="small">Tonart deiner Aufnahme: <select id="melDo" aria-label="Tonart der Aufnahme">'+TRN.map((t,i)=>'<option value="'+i+'"'+(i===P.doPc?" selected":"")+'>'+minName(i)+'</option>').join("")+'</select></p><p class="small muted">Die Akkorde im Song stehen in '+minName(songTonic())+' (Real Book). '+esc((SONGS[Trainer.id]||{}).recHint||"")+' Stell hier die Tonart deiner Datei ein: Akkorde und do wandern mit, deine Silben klingen danach genauso wie vorher.</p>'+
-      '<div class="seg" id="melMode" role="group" aria-label="do"><button type="button" data-m="fest" aria-pressed="'+!w+'">do bleibt auf '+keyNames(P.doPc)[P.doPc]+'</button><button type="button" data-m="wandert" aria-pressed="'+w+'">do wandert mit</button></div>'+
+      '<div class="seg" id="melMode" role="group" aria-label="do"><button type="button" data-m="fest" aria-pressed="'+!w+'">do bleibt auf '+keyNames(P.doPc)[P.doPc]+' (empfohlen)</button><button type="button" data-m="wandert" aria-pressed="'+w+'">do wandert mit</button></div>'+(w?'<p class="small muted">Mit „do wandert mit“ wechselt dein Bezugston zwischen den Phrasen. Einfacher ist „do bleibt“: ein Bezugston für das ganze Stück, deine Silben werden dabei umgerechnet.</p>':'')+
       '<p class="small">'+(maj?'In diesen Takten hörst du '+keyNames(P.doPc)[this.doOf(p)]+'-Dur. Deshalb ist hier <b>do = '+keyNames(P.doPc)[this.doOf(p)]+'</b>, Dur-Silben: do re mi fa sol la ti.':'Hier <b>do = '+keyNames(P.doPc)[P.doPc]+'</b>, do-basiertes Moll: do re me fa sol le te.')+(w?'':' Mit „do wandert mit“ wird in den Dur-Takten der Grundton der parallelen Durtonart zum do.')+'</p>'+
       '<p class="mono" id="sylLine" style="font-size:1.15rem"></p>'+this.kbd()+
       '<div class="row"><button class="btn small" id="sylDel" type="button">⌫ Letzte löschen</button><button class="linkbtn" id="sylClr" type="button">Leeren</button></div>'+
