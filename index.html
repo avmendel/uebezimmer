@@ -244,6 +244,11 @@ details summary{cursor:pointer;color:var(--muted);font-size:.9rem}
 .hrbar .n{font-family:var(--mono);font-size:.62rem;color:var(--muted)}
 .hrbar .c{font-family:var(--display);font-size:1rem}
 .hrbar .r{font-family:var(--mono);font-size:.72rem;color:var(--muted)}
+.hrline{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;width:100%;max-width:640px;margin:6px auto 0;font-family:var(--display);font-size:1.15rem}
+.hrline .lb{border-top:2px solid var(--line);padding-top:2px;display:flex;flex-wrap:wrap;gap:6px;min-height:1.6em}
+.hrline .one{font-weight:700;text-decoration:underline}
+.hrline .now{color:var(--good);transform:scale(1.2);display:inline-block}
+.hrline .lbn{font-family:var(--mono);font-size:.6rem;color:var(--muted);width:100%}
 .hrbar.sel{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .hrbar.now{box-shadow:inset 0 -4px 0 var(--accent)}
 .hrbar.ok{background:var(--good-soft)}.hrbar.no{background:var(--bad-soft)}
@@ -4876,9 +4881,9 @@ const HR={sel:null,step:"do",pi:0,mode:null,taps:[],barI:-1,rec:null,doTarget:nu
     let h='<div class="row small">Abschnitt: '+(st.p.length?'<select id="hrPass">'+st.p.map((x,i)=>'<option value="'+i+'"'+(i===st.cur?" selected":"")+'>'+esc(x.name)+' ('+x.bars+' Takte)</option>').join("")+'</select>':'<span class="muted">noch keiner</span>')+' <button class="linkbtn" id="hrNew" type="button">Neuen Abschnitt anlegen</button></div>';
     if(this.mode==="new"||!p){h+=this.newForm(s);body.innerHTML=h;this.wireNew(s);this.wireTop();return}
     h+='<div class="hrsteps" role="group">'+HR_STEPS.map(([k,n],i)=>'<button type="button" data-st="'+k+'" aria-pressed="'+(this.step===k)+'"'+(p.done&&p.done[k]?' class="done"':'')+'>'+(p.done&&p.done[k]?"✓ ":"")+(i+1)+". "+n+'</button>').join("")+'</div>';
-    h+='<p class="small" id="hrHow">'+this.how(s,p)+'</p><div class="hrbars" id="hrBars"></div><div class="fb" id="hrFb"></div><div class="row" id="hrCtl"></div>';
+    h+='<p class="small" id="hrHow">'+this.how(s,p)+'</p><div class="hrbars" id="hrBars"></div>'+(this.step==="bass"?'<div class="small muted" style="text-align:center;margin-top:8px">Deine Basslinie auf Silben (unterstrichen: der Ton auf der Eins)</div><div class="hrline" id="hrLine"></div>':'')+'<div class="fb" id="hrFb"></div><div class="row" id="hrCtl"></div>';
     body.innerHTML=h;this.wireTop();body.querySelectorAll("[data-st]").forEach(b=>b.onclick=()=>{this.stop();this.step=b.dataset.st;this.render()});
-    this.drawBars();this.ctl()},
+    this.drawBars();this.drawLine();this.ctl()},
   wireTop(){const st=this.st();if($("#hrPass"))$("#hrPass").onchange=e=>{this.stop();st.cur=+e.target.value;this.mode=null;saveSettings();this.render()};$("#hrNew").onclick=()=>{this.stop();this.mode="new";this.taps=[];this.render()}},
   newForm(s){if(s.track)return '<p class="small">Wähle einen Formteil aus dem ersten Chorus:</p><div class="row">'+[["A1",0],["A2",8],["B",16],["C",24]].map(([n,b])=>'<button class="btn" type="button" data-pre="'+b+'">'+n+' (Takt '+(b+1)+'–'+(b+8)+')</button>').join("")+'</div>';
     const A=Player.a,B=Player.b;
@@ -4895,17 +4900,18 @@ const HR={sel:null,step:"do",pi:0,mode:null,taps:[],barI:-1,rec:null,doTarget:nu
     if($("#hrCancel"))$("#hrCancel").onclick=()=>{this.mode=null;this.render()}},
   ref(p){const s=this.song();if(!s.track||p.b0==null)return null;return hrRefAutumn().slice(p.b0,p.b0+p.bars)},
   how(s,p){const k=PC[s.key];return {
-    do:"Hör die Stelle, summ den Ton, auf dem sie zur Ruhe kommt, und spiel ihn auf dem Klavier oder unten auf den Tasten. Danach kommen kurze Ausschnitte von anderen Stellen des Songs. Dreimal richtig, dann weiter.",
-    bass:"Sing die tiefste Linie mit. Tipp einen Takt an und spiel den Basston auf der Eins (Oktave egal), dann springt die Auswahl weiter. Mit „Mitspielen lassen“ hörst du deine Linie zur Aufnahme: Klingt ein Takt schief, ist dort der Ton falsch.",
-    chords:"Aus dem Basston schlägt die App einen Akkord vor: auf do, fa, so meist Dur, auf re, mi, la meist Moll. Tipp einen Takt an und ändere die Farbe, wenn es anders klingt. Dann deine Akkorde zur Aufnahme mitlaufen lassen.",
+    do:"<b>Was du tust:</b> Hör die Stelle, summ den Ton, auf dem sie zur Ruhe kommt, und spiel ihn. Danach kommen kurze Ausschnitte von anderen Stellen. <b>Fertig, wenn</b> du dreimal richtig liegst.",
+    bass:"<b>Was du tust:</b> 1. „Abspielen und mitspielen“: Spiel die Basslinie links einfach mit, so wie du sie hörst, ganz, nicht nur einen Ton pro Takt. Die App schreibt mit, zeigt darunter die Silben und trägt den Ton auf jeder Eins oben in die Takte ein. Ein Durchgang der Schleife reicht; danach kannst du jederzeit neu mitspielen. 2. „Silben mitsingen“: Die Silben laufen mit, sing sie leise zur Aufnahme. So entsteht das Gefühl für die Silben. 3. Schau auf die unterstrichenen Töne: Das sind die Einsen, das Gerüst der Stelle. „Mitspielen lassen“ spielt nur diese Einsen zur Aufnahme. Einzelnen Takt korrigieren: Takt antippen, Ton spielen. <b>Fertig, wenn</b> jeder Takt einen Ton hat und „Mitspielen lassen“ ohne schiefen Takt klingt: „Klingt richtig“.",
+    chords:"<b>Was du tust:</b> Aus dem Ton auf der Eins schlägt die App einen Akkord vor: auf do, fa, so meist Dur, auf re, mi, la meist Moll. Lass deine Akkorde mit „Mitspielen lassen“ zur Aufnahme laufen. Klingt ein Takt schief, tipp ihn an und probier eine andere Farbe. <b>Fertig, wenn</b> alle Takte passend klingen: „Klingt richtig“.",
     mel:"Spiel die Melodie der Stelle nach, während sie in Schleife läuft. Die App schreibt mit und zeigt die Silben. Mit „Meine Melodie dazu“ hörst du, ob sie passt.",
     cmp:s.track?"Die App vergleicht deinen Bass und deine Akkorde mit dem Leadsheet.":"Jetzt erst vergleichen: Öffne den Song bei Hooktheory und prüfe Bass und Akkorde dieser Stelle. Danach markier, was gestimmt hat."}[this.step]},
   drawBars(){const el=$("#hrBars"),p=this.pass();if(!el||!p)return;const s=this.song(),ref=this.step==="cmp"?this.ref(p):null;
     el.innerHTML=[...Array(p.bars)].map((_,i)=>{const d=p.bass[i],q=p.q[i]||(d!=null?hrDefQ(d):null);let cls="";if(ref&&d!=null){const r=ref[i];cls=r&&r.d===mod(d,12)&&hrFam(q)===hrFam(r.q)?" ok":" no"}
       return '<button type="button" class="hrbar'+(i===this.barI?" sel":"")+cls+'" data-b="'+i+'"><span class="n">'+(i+1)+'</span><span class="c">'+(d!=null?esc(PC[mod(s.key+d,12)])+(q&&q!=="Dur"?esc(q==="Moll"?"m":q):""):"?")+'</span><span class="r">'+(d!=null?SOL[mod(d,12)]+" · "+hrRom(d,q):"")+(ref&&cls===" no"?" → "+hrRom(ref[i].d,ref[i].q):"")+'</span></button>'}).join("");
     el.querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>{this.barI=+b.dataset.b;this.drawBars();this.ctl()})},
-  ctl(){const el=$("#hrCtl"),p=this.pass();if(!el||!p)return;const s=this.song();let h='<button class="btn primary" id="hrPlay" type="button">'+(this.playing?"Stopp":"Stelle abspielen")+'</button>';
-    if(this.step==="bass"||this.step==="chords")h+='<button class="btn" id="hrWith" type="button">Mitspielen lassen</button><button class="btn" id="hrOnly" type="button">Nur meine '+(this.step==="bass"?"Linie":"Akkorde")+'</button>';
+  ctl(){const el=$("#hrCtl"),p=this.pass();if(!el||!p)return;const s=this.song();let h='<button class="btn primary" id="hrPlay" type="button">'+(this.playing?"Stopp":(this.step==="bass"?"Abspielen und mitspielen":"Stelle abspielen"))+'</button>';
+    if(this.step==="bass"&&p.bl&&p.bl.length&&!this.playing)h+='<button class="btn" id="hrSing" type="button">Silben mitsingen</button><button class="btn" id="hrLineHear" type="button">Meine Linie dazu</button>';
+    if(this.step==="bass"||this.step==="chords")h+='<button class="btn" id="hrWith" type="button">Mitspielen lassen'+(this.step==="bass"?" (nur Einsen)":"")+'</button><button class="btn" id="hrOnly" type="button">Nur meine '+(this.step==="bass"?"Einsen":"Akkorde")+'</button>';
     if(this.step==="chords"&&this.barI>=0&&p.bass[this.barI]!=null)h+='<span class="small">Takt '+(this.barI+1)+': '+HR_Q.map(q=>'<button class="linkbtn" type="button" data-q="'+q+'">'+q+'</button>').join("")+'</span>';
     if(this.step==="mel")h+='<button class="btn" id="hrRec" type="button">'+(this.rec?"Aufnahme beenden":"Mitschreiben")+'</button><button class="btn" id="hrMel" type="button">Meine Melodie dazu</button>';
     if(this.step!=="do"&&this.step!=="cmp")h+='<button class="btn" id="hrOk" type="button">Klingt richtig</button>';
@@ -4914,6 +4920,8 @@ const HR={sel:null,step:"do",pi:0,mode:null,taps:[],barI:-1,rec:null,doTarget:nu
     el.innerHTML=h;
     $("#hrPlay").onclick=()=>{ac();this.playing?this.stop():this.play(null)};
     if($("#hrWith"))$("#hrWith").onclick=()=>{ac();this.play(this.step)};
+    if($("#hrSing"))$("#hrSing").onclick=()=>{ac();this.singI=-1;this.play("sing");this.ctl()};
+    if($("#hrLineHear"))$("#hrLineHear").onclick=()=>{ac();this.singI=-1;this.play("line");this.ctl()};
     if($("#hrOnly"))$("#hrOnly").onclick=()=>{ac();this.stop();this.synthOnly()};
     el.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{p.q[this.barI]=b.dataset.q;saveSettings();this.drawBars();this.ctl()});
     if($("#hrRec"))$("#hrRec").onclick=()=>{ac();if(this.rec){this.rec=null;this.stop();this.ctl()}else{p.mel=[];this.rec={};this.play(null);this.ctl()}};
@@ -4928,6 +4936,10 @@ const HR={sel:null,step:"do",pi:0,mode:null,taps:[],barI:-1,rec:null,doTarget:nu
   play(withMode){const p=this.pass();if(!p)return;this.stop(true);this.playing=true;this.with=withMode;this.lastBar=-1;this.prevRel=null;
     Player.playRange(p.a,p.b,true,t=>this.tick(t));const b=$("#hrPlay");if(b)b.textContent="Stopp"},
   tick(t){const p=this.pass();if(!p)return;const bd=this.barDur(p),rel=t-p.a,bar=Math.floor(rel/bd+1e-3);
+    if(this.prevRel!=null&&rel<this.prevRel){this.commitLine()}
+    if((this.with==="sing"||this.with==="line")&&p.bl&&p.bl.length){const pr=this.prevRel==null?-1:this.prevRel,wrap=rel<pr;
+      if(this.with==="line")p.bl.forEach(x=>{if(wrap?(x.t>pr||x.t<=rel):(x.t>pr&&x.t<=rel))synthNote(x.n,ac().currentTime,.3,72)});
+      let k=-1;p.bl.forEach((x,j)=>{if(x.t<=rel+.02)k=j});if(k!==this.singI){this.singI=k;document.querySelectorAll("#hrLine [data-j]").forEach(e=>e.classList.toggle("now",+e.dataset.j===k))}}
     if(bar!==this.lastBar&&bar>=0&&bar<p.bars){this.lastBar=bar;document.querySelectorAll("#hrBars .hrbar").forEach((e,i)=>e.classList.toggle("now",i===bar));
       if(this.with==="bass"||this.with==="chords")this.sound(bar,ac().currentTime+.01,bd/Player.el().playbackRate)}
     if(this.with==="mel"&&p.mel.length){const pr=this.prevRel==null?-1:this.prevRel,wrap=rel<pr;p.mel.forEach(x=>{if(wrap?(x.t>pr||x.t<=rel):(x.t>pr&&x.t<=rel))synthNote(x.n,ac().currentTime,.35,70)})}
@@ -4936,13 +4948,23 @@ const HR={sel:null,step:"do",pi:0,mode:null,taps:[],barI:-1,rec:null,doTarget:nu
   sound(i,t,dur){const p=this.pass(),s=this.song(),d=p.bass[i];if(d==null)return;const root=36+mod(s.key+d,12)+(mod(s.key+d,12)<4?12:0);synthNote(root,t,Math.min(1.6,dur*.9),80);
     if(this.with==="chords"||this.only==="chords"){const q=p.q[i]||hrDefQ(d);HR_IV[q].slice(1).forEach(x=>synthNote(55+mod(root+x-55,12),t,Math.min(1.6,dur*.9),48))}},
   synthOnly(){const p=this.pass();if(!p)return;const bd=this.barDur(p),t0=ac().currentTime+.1;this.only=this.step;for(let i=0;i<p.bars;i++)this.sound(i,t0+i*bd,bd);setTimeout(()=>{this.only=null},p.bars*bd*1000)},
-  stop(keep){this.playing=false;this.with=null;Player.pause();Player.range=null;Player.onTick=null;document.querySelectorAll("#hrBars .hrbar").forEach(e=>e.classList.remove("now"));if(!keep){const b=$("#hrPlay");if(b)b.textContent="Stelle abspielen"}},
+  stop(keep){this.commitLine();this.playing=false;this.with=null;this.singI=-1;Player.pause();Player.range=null;Player.onTick=null;document.querySelectorAll("#hrBars .hrbar").forEach(e=>e.classList.remove("now"));if(!keep){const b=$("#hrPlay");if(b)b.textContent="Stelle abspielen"}},
+  /* Mitgespielte Basslinie: alle Töne eines Schleifendurchgangs, Ton auf jeder Eins automatisch in die Takte */
+  oneOf(p,L,i){const bd=this.barDur(p),tot=p.bars*bd;let best=null;L.forEach(x=>{let t=x.t;if(i===0&&t>tot-.1*bd)t-=tot;const d=t-i*bd;if(d>=-.1*bd&&d<=.3*bd){const sc=d<0?-d*2:d;if(!best||sc<best.sc)best={n:x.n,t,x,sc}}});return best},
+  fillOnes(p,L){const s=this.song();for(let i=0;i<p.bars;i++){const b=this.oneOf(p,L,i);if(b){p.bass[i]=mod(b.n-s.key,12);if(p.q)delete p.q[i]}}},
+  commitLine(){const p=this.pass();if(!p||!this.line||this.line.length<3){this.line=null;return}p.bl=this.line.map(x=>({n:x.n,t:Math.round(x.t*1000)/1000})).sort((a,b)=>a.t-b.t);this.line=null;saveSettings();this.drawLine();this.ctl()},
+  drawLine(){const el=$("#hrLine"),p=this.pass();if(!el||!p)return;const s=this.song(),L=this.line||p.bl||[],bd=this.barDur(p),tot=p.bars*bd,ones=new Set();
+    for(let i=0;i<p.bars;i++){const b=this.oneOf(p,L,i);if(b)ones.add(b.x)}
+    const by=[...Array(p.bars)].map(()=>[]);L.forEach((x,j)=>{let t=x.t;if(t>tot-.1*bd)t-=tot;const i=Math.max(0,Math.min(p.bars-1,Math.floor((t+.1*bd)/bd)));by[i].push([x,j])});
+    el.innerHTML=by.map((a,i)=>'<div class="lb"><span class="lbn">'+(i+1)+'</span>'+(a.length?a.map(([x,j])=>'<span data-j="'+(this.line?-1:j)+'"'+(ones.has(x)?' class="one"':'')+'>'+SOL[mod(x.n-s.key,12)]+'</span>').join(""):'<span class="muted">–</span>')+'</div>').join("")},
   /* Eingaben */
   note(n){const p=this.pass(),s=this.song();if(!p)return;lastInput=performance.now();const fb=$("#hrFb");
     if(this.step==="do"){const ok=mod(n-s.key,12)===0;if(ok){good();p.doOk=(p.doOk||0)+1;if(fb){fb.className="fb ok";fb.textContent="Richtig: "+PC[s.key]+" ist do. "+(p.doOk>=3?"":"Nächster Ausschnitt …")}
         if(p.doOk>=3){p.doOk=0;this.mark("do");return}saveSettings();setTimeout(()=>this.randomExcerpt(),900)}
       else{bad();if(fb){fb.className="fb no";fb.textContent="Nicht "+PC[mod(n,12)]+". Summ den Ruheton und versuch es noch einmal."}}return}
-    if(this.step==="bass"||this.step==="chords"){if(this.playing&&this.with==null&&this.lastBar>=0&&n<60){p.bass[this.lastBar]=mod(n-s.key,12);saveSettings();this.drawBars();return}
+    if(this.step==="bass"&&this.playing&&this.with==null){if(n>=64)return;(this.line=this.line||[]).push({n,t:Math.max(0,this.relT||0)});this.fillOnes(p,this.line);saveSettings();this.drawBars();this.drawLine();return}
+    if(this.playing&&(this.step==="chords"||this.with==="sing"||this.with==="line"))return;
+    if(this.step==="bass"||this.step==="chords"){
       if(this.barI<0)this.barI=0;p.bass[this.barI]=mod(n-s.key,12);if(p.q[this.barI]&&this.step==="bass")delete p.q[this.barI];this.barI=Math.min(p.bars-1,this.barI+1);saveSettings();this.drawBars();this.ctl();return}
     if(this.step==="mel"&&this.rec&&this.playing){p.mel.push({n,t:Math.max(0,this.relT||0)});if(p.mel.length>64)p.mel.shift();saveSettings();this.ctl()}},
   randomExcerpt(){const a=Player.el(),d=a.duration||0;if(!d)return;const len=8,st=Math.max(2,Math.random()*(d-len-4));this.stop(true);this.playing=true;Player.playRange(st,st+len,false);const fb=$("#hrFb");if(fb){fb.className="fb";fb.textContent="Andere Stelle: Wo ist do?"}}
