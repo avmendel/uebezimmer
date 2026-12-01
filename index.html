@@ -4669,24 +4669,28 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],hearT:[],hearI:null,
     const on=(i,f)=>{const e=$("#"+i);if(e)e.onclick=f};
     on("vcSelf",()=>{ac();lastInput=performance.now();x.runs.n=(x.runs.n||0)+1;this.log(id,{ok:true,self:true});good();if(x.runs.n>=2)return this.passStage(id);this.renderEx()});
     on("vcGo",()=>{ac();lastInput=performance.now();if(this.st)this.stop();else this.start()});
-    on("vcRhy",()=>{ac();lastInput=performance.now();if(!(LOCAL||hasPiano)){toast("Das geht nur am Klavier");return}this.timed(v.home,x.bpm,true)});
-    on("vcHear",()=>{ac();lastInput=performance.now();this.hear(v,this.st&&this.st.k!=null?this.st.k:v.home)});
+    on("vcRhy",()=>{ac();lastInput=performance.now();if(!(LOCAL||hasPiano)){toast("Das geht nur am Klavier");return}this.timed(this.keyNow(),x.bpm,true)});
+    on("vcHear",()=>{ac();lastInput=performance.now();this.hear(v,this.keyNow())});
     on("vcSlow",()=>{if(s===4||s===5)x.lbpm=Math.max(50,this.loopBpm(x,v)-5);else x.bpm=Math.max(40,x.bpm-5);saveSettings();this.renderEx()});
     on("vcFast",()=>{if(s===4||s===5)x.lbpm=Math.min(160,this.loopBpm(x,v)+5);else x.bpm=Math.min(160,x.bpm+5);saveSettings();this.renderEx()});
     on("vcScanBtn",async()=>{await this.scan(true);this.render()});
     on("vcSkip",()=>{const b=$("#vcSkip");if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Sicher? Nochmal tippen.";return}this.log(id,{ok:true,skip:true});this.passStage(id)});
     this.draw()},
   loopBpm(x,v){return x.lbpm||Math.min(VC_CTX[v.ctx].bpm,(x.bpm||70)+10)},
-  draw(){const el=$("#vcStage");if(!el||!this.ex)return;const v=VOCI[this.ex.id],st=this.st,x=this.it(this.ex.id);const k=st&&st.k!=null?st.k:v.home;
+  /* Tonart der nächsten Übung: Anzeige vor dem Start und Übung danach nutzen dieselbe */
+  keyNow(){if(this.st&&this.st.k!=null&&this.st.mode!=="loop")return this.st.k;const id=this.ex.id,v=VOCI[id],x=this.it(id);
+    if(this.ex.review){if(this.ex.rk==null)this.ex.rk=rnd(v.keys);return this.ex.rk}
+    if(x.st===3){const left=v.keys.filter(q=>!x.runs["k"+q]);return left.length?left[0]:v.home}return v.home},
+  draw(){const el=$("#vcStage");if(!el||!this.ex)return;const v=VOCI[this.ex.id],st=this.st,x=this.it(this.ex.id);const k=st&&st.mode==="loop"?st.k:this.keyNow();
     const fb='<div class="fb '+(st&&st.fbc||"")+'">'+esc(st&&st.fb||"")+'</div>';
     if(st&&st.mode==="loop"){const C=st.ctx;el.innerHTML='<div class="stage"><div class="muted small">'+esc(C.name)+' · Takt '+(st.bar+1)+' von '+C.bars.length+' · Durchgang '+(st.chorus+1)+'</div><div class="chord">'+esc(st.bar>=0?shName(shCh(C.key+C.bars[st.bar][0],C.bars[st.bar][1],C.bars[st.bar][2])):"·")+'</div><div class="lkbars" style="grid-template-columns:repeat('+C.bars.length+',minmax(0,1fr))">'+C.bars.map((b,i)=>'<span class="'+(st.bres&&st.bres[i]===1?"me":"")+(i===st.bar?" cur":"")+'">'+esc(shName(shCh(C.key+b[0],b[1],b[2])))+'</span>').join("")+'</div>'+
       (v.k==="m"?'<div class="lkline">'+v.n.map(n=>'<span class="lksyl">'+lkSyl(n[0])+'</span>').join("")+'</div>':'')+'<div class="small">'+(st.found||[]).slice(-6).map(f=>esc(f)).join(" · ")+'</div>'+fb+'</div>';return}
     if(v.k==="m"){const i=st?(st.mode==="mel-u"?st.i:(st.got||[]).length):0,bt=vcBeats(v),R=!st&&this.melRes&&this.melRes.id===this.ex.id?this.melRes:null,timed=(st&&st.mode==="mel-t")||!!R||this.it(this.ex.id).st===2;
       const cell=(n,j)=>{let c=st&&j<i?" ok":this.hearI===j?" cur":"",dv="";if(R&&R.d[j]!=null){c=" "+vcDevCls(R.d[j]);dv='<span class="lkdev">'+vcDevTxt(R.d[j])+'</span>'}else if(R&&R.wrong===j){c=" late";dv='<span class="lkdev">falsch</span>'}
         return '<span class="lksyl'+c+'"><span>'+lkSyl(n[0])+'</span>'+(timed?'<span class="lkbeat">'+bt[j]+'</span>':'')+dv+'</span>'};
-      el.innerHTML='<div class="stage"><div class="muted small">Tonart '+KEYNAME[k]+' · do = '+KEYNAME[k]+(st&&st.mode==="mel-t"?" · "+st.bpm+" BPM":"")+'</div>'+(st&&st.rhy?'<div class="small"><b>Nur Rhythmus:</b> irgendeine Taste, nur das Timing zählt.</div>':'')+'<div class="lkline">'+v.n.map(cell).join("")+'</div>'+(timed?'<p class="small muted">Unter jeder Silbe die Zählzeit (+ = Swing-Achtel, etwas später als die Mitte). Nach dem Durchgang steht dort die Abweichung je Ton in ms: + zu spät, − zu früh.</p>':'')+fb+'</div>';return}
+      el.innerHTML='<div class="stage"><div class="small"><b>Tonart '+KEYNAME[k]+(v.minor?"-Moll":v.k==="h"?"-Dur":"")+'</b>'+(x.st===3&&!this.ex.review?' · '+v.keys.filter(q=>x.runs["k"+q]).length+' von '+v.keys.length+' Tonarten geschafft':'')+' · do = '+KEYNAME[k]+(st&&st.mode==="mel-t"?" · "+st.bpm+" BPM":"")+'</div>'+(st&&st.rhy?'<div class="small"><b>Nur Rhythmus:</b> irgendeine Taste, nur das Timing zählt.</div>':'')+'<div class="lkline">'+v.n.map(cell).join("")+'</div>'+(timed?'<p class="small muted">Unter jeder Silbe die Zählzeit (+ = Swing-Achtel, etwas später als die Mitte). Nach dem Durchgang steht dort die Abweichung je Ton in ms: + zu spät, − zu früh.</p>':'')+fb+'</div>';return}
     const ch=vcChords(v,k),ci=st&&st.ci!=null?Math.min(st.ci,(st.seq||ch).length-1):0,seq=st&&st.seq?st.seq:ch.map(c=>c);
-    el.innerHTML='<div class="stage"><div class="muted small">Tonart '+KEYNAME[k]+(st&&st.mode==="harm-t"?" · "+st.bpm+" BPM":"")+'</div><div class="chord">'+esc(shName(seq[ci].c))+'</div><div class="small muted">'+(seq[ci+1]?"danach "+esc(shName(seq[ci+1].c)):"Schluss")+'</div><div class="lkline">'+seq.map((c,j)=>'<span class="lksyl'+(st&&st.res&&st.res[j]===1?" ok":"")+'">'+esc(shName(c.c))+'</span>').join(" ")+'</div>'+fb+'</div>'},
+    el.innerHTML='<div class="stage"><div class="small"><b>Tonart '+KEYNAME[k]+(v.minor?"-Moll":v.k==="h"?"-Dur":"")+'</b>'+(x.st===3&&!this.ex.review?' · '+v.keys.filter(q=>x.runs["k"+q]).length+' von '+v.keys.length+' Tonarten geschafft':'')+(st&&st.mode==="harm-t"?" · "+st.bpm+" BPM":"")+'</div><div class="chord">'+esc(shName(seq[ci].c))+'</div><div class="small muted">'+(seq[ci+1]?"danach "+esc(shName(seq[ci+1].c)):"Schluss")+'</div><div class="lkline">'+seq.map((c,j)=>'<span class="lksyl'+(st&&st.res&&st.res[j]===1?" ok":"")+'">'+esc(shName(c.c))+'</span>').join(" ")+'</div>'+fb+'</div>'},
   hear(v,k){if(v.k==="m"){if(this.st&&this.st.mode==="mel-t")return;this.hearStop();const x=this.it(v.id),bpm=x.bpm||70,b=60/bpm,c=ac(),t0=Licks.tonic(k);
       const ev=Licks.ev({n:v.n},k,bpm),end=ev.reduce((a,e)=>Math.max(a,e.t+e.d),0),beats=Math.max(4,Math.ceil((end+.01)/b/4)*4),t1=c.currentTime+.15+4*b;
       for(let i=0;i<4+beats;i++)click(c.currentTime+.15+i*b,i%4===0);
@@ -4697,7 +4701,7 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],hearT:[],hearI:null,
     const b=60/80;let t=0,prev=null;const ev=[];vcChords(v,k).forEach(({c,bars})=>{const rh=shVoice(c,prev);prev=rh;const d=bars*4*b;ev.push({n:shRoot(c),t,d:d*.95,v:66});rh.forEach(n=>ev.push({n,t,d:d*.95,v:58}));t+=d});playSeq(ev,true)},
   /* ---- Übungen ---- */
   start(){const id=this.ex.id,v=VOCI[id],x=this.it(id),s=this.ex.review?"W":x.st;if(!(LOCAL||hasPiano)){toast("Das geht nur am Klavier");return}
-    let k=v.home;if(s===3){const left=v.keys.filter(q=>!x.runs["k"+q]);k=left.length?left[0]:v.home}if(s==="W")k=rnd(v.keys);
+    const k=this.keyNow();
     if(s===1){this.st=v.k==="m"?{mode:"mel-u",k,i:0,errs:0,t0:0,fb:"Leg los. Tonart "+KEYNAME[k]+".",fbc:""}:{mode:"harm-u",k,seq:vcChords(v,k),ci:0,errs:0,shown:performance.now(),ms:[],prev:null,res:[],fb:"Greif "+shName(vcChords(v,k)[0].c)+".",fbc:""};say("In "+DE[k]+".",true);this.renderEx();return}
     if(s===4||s===5)return this.loop();
     this.timed(k,x.bpm,s===2&&v.k==="m"&&(x.runs.rhy||0)<2)},
