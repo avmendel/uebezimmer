@@ -4451,7 +4451,7 @@ const Trainer={id:"autumn",ex:null,st:null,iv:null,saved:null,
 
 /* ---------- Blues-Phrasen ---------- */
 const LICKS=[
-  {name:"Terz-Rutscher",tip:"Von der kleinen zur großen Terz rutschen: der typischste Bluesklang. Passt über den I-Akkord.",n:[[3,.25],[4,.75],[7,.5],[4,.5],[0,2]]},
+  {name:"Terz-Rutscher",tip:"Von der kleinen zur großen Terz rutschen: der typischste Bluesklang. me auf die Eins und sofort weiter zu mi, wie ein kurzer Vorschlag. sol auf die Zwei, mi kurz vor der Drei (geswingte Und), do auf die Drei. Passt über den I-Akkord.",n:[[3,.125],[4,.875],[7,.5],[4,.5],[0,2]]},
   {name:"Abwärts zum do",tip:"Von la über so und me nach Hause. Passt fast überall.",n:[[9,.5],[7,.5],[3,1],[0,2]]},
   {name:"Blue Note",tip:"fi ist die erniedrigte Quinte zwischen fa und so. Kurz durchgehen, nicht darauf stehen bleiben.",n:[[5,.5],[6,.5],[7,.5],[3,.5],[0,2]]},
   {name:"Riff",tip:"Kurzes Motiv zum Wiederholen. Spiel es zweimal hintereinander, das klingt sofort nach Blues.",n:[[0,.5],[3,.5],[5,.5],[3,.5],[0,1],[-2,.5],[0,1]]},
@@ -4649,7 +4649,7 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],hearT:[],hearI:null,
     const ctx=VC_CTX[v.ctx],need=this.need(x),runs=s===3?v.keys.filter(k=>x.runs["k"+k]).length:(x.runs.n||0);
     const how={0:v.k==="m"?"Hör dir die Phrase an und sing sie auf Silben nach, bis du sie ohne Abspielen singen kannst. Dann „Geschafft“. Zweimal.":"Hör dir die Folge an. Sing den Grundton mit, dann die obere Stimme. „Geschafft“, wenn du beide ohne Abspielen singen kannst. Zweimal.",
       1:v.k==="m"?"Spiel die Phrase rechts in "+KEYNAME[v.home]+", ohne Takt, Oktave egal. Die App wartet auf jeden Ton. Zwei Durchgänge ohne falschen Ton.":"Greif die Akkorde der Reihe nach, links Grundton, rechts Terz und Septime. Ohne Takt, die App wartet auf jeden Griff."+(v.lead?" Rechts höchstens zwei Halbtöne pro Wechsel.":"")+" Zwei Durchgänge ohne Fehlgriff.",
-      2:"Jetzt im Takt, "+x.bpm+" BPM. Ein Takt wird eingezählt."+(v.k==="m"?((x.runs.rhy||0)<2?" Zuerst nur der Rhythmus: auf irgendeiner Taste, zweimal sauber ("+(x.runs.rhy||0)+" von 2). Danach mit den richtigen Tönen.":"")+" Fang auf einer Zählzeit an, die App misst, wie genau deine Töne liegen. „Anhören“ spielt die Phrase im Übungstempo mit Metronom vor.":" Jeder Griff muss spätestens auf der Zwei-und liegen.")+" Zwei saubere Durchgänge.",
+      2:"Jetzt im Takt, "+x.bpm+" BPM. Ein Takt wird eingezählt."+(v.k==="m"?((x.runs.rhy||0)<2?" Zuerst nur der Rhythmus: auf irgendeiner Taste, zweimal sauber ("+(x.runs.rhy||0)+" von 2). Danach mit den richtigen Tönen.":"")+" Setz auf einer Eins ein: gleich nach dem Einzählen oder auf jeder späteren Eins. Die App misst von dort, wie genau deine Töne liegen. „Anhören“ spielt die Phrase im Übungstempo mit Metronom vor.":" Jeder Griff muss spätestens auf der Zwei-und liegen.")+" Zwei saubere Durchgänge.",
       3:"Im Takt in drei Tonarten: "+v.keys.map(k=>KEYNAME[k]).join(", ")+". Je ein sauberer Durchgang.",
       4:v.k==="m"?ctx.name+" läuft in Schleife. Bau die Phrase dreimal ein, in mindestens zwei Durchgängen. Dazwischen frei spielen oder Pause lassen. Die App erkennt die Phrase.":ctx.name+" läuft in Schleife, nur Bass und Schlagzeug. Greif die Akkorde der Form, jeden auf der Eins. Ein Durchgang mit höchstens einem verpassten Takt.",
       5:v.k==="m"?"Wieder in der Schleife, aber jedes Mal anders: anderer Rhythmus, ein Ton mehr oder weniger oder ein anderer Anfangston. Die App erkennt drei Abwandlungen.":"Wieder in der Schleife, aber rhythmisch: Griffe vorziehen (vor der Eins), zweimal pro Takt anschlagen oder die Lage wechseln (Terz oben statt Septime oben). Ein Durchgang mit mindestens drei solchen Takten.",
@@ -4783,7 +4783,7 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],hearT:[],hearI:null,
       if(pc===exp[st.i]){st.i++;st.fb="";if(st.i>=exp.length){const id=this.ex.id,x=this.it(id),clean=!st.errs;this.log(id,{ok:clean,k:st.k,err:st.errs,ms:Math.round(ts-st.t0)});if(clean){x.runs.n=(x.runs.n||0)+1;good()}saveSettings();
           if((x.runs.n||0)>=2)return this.passStage(id);this.st={mode:"mel-u",k:st.k,i:0,errs:0,fb:clean?"Sauber. Noch einmal.":"Durch, aber mit Fehler. Noch einmal ohne.",fbc:clean?"ok":"no"};return this.renderEx()}this.draw();return}
       st.errs++;bad();st.fb="Falscher Ton ("+KEYNAME[pc]+"). Von vorn.";st.fbc="no";st.i=pc===exp[0]?1:0;this.draw();return}
-    if(st.mode==="mel-t"){if(ts<Metro.t0p-150)return;if(st.base==null){const bi=Math.round((ts-Metro.t0p)/st.beatMs);st.base=Metro.t0p+bi*st.beatMs-(st.exp[0]||0)}
+    if(st.mode==="mel-t"){if(ts<Metro.t0p-150)return;if(st.base==null){const bm=4*st.beatMs,bi=Math.max(0,Math.round((ts-Metro.t0p)/bm));st.base=Metro.t0p+bi*bm-(st.exp[0]||0)}
       st.got.push({n,ts,v});const i=st.got.length-1,pc=mod(n,12);if(!st.rhy&&pc!==st.pcs[i]){bad();const V=VOCI[this.ex.id];this.melRes={id:this.ex.id,d:st.got.slice(0,i).map((g,q)=>g.ts-(st.base+st.exp[q])),wrong:i};return this.melFail("Ton "+(i+1)+" falsch: "+KEYNAME[pc]+" statt "+lkSyl(V.n[i][0])+" ("+KEYNAME[st.pcs[i]]+"). Neu ab einer Eins.")}
       if(st.got.length>=st.pcs.length)return this.melEnd();this.draw()}},
   harmU(){const st=this.st;setTimeout(()=>{if(this.st!==st)return;const x=st.seq[st.ci],H=[...held.keys()],m=shMatch(H,x.c),V=VOCI[this.ex.id];
