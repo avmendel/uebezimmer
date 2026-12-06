@@ -205,6 +205,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:.9rem}
 .lksyl.near{color:#c98a1c}
 .lksyl.cur{color:var(--good);transform:scale(1.18);transition:transform .08s}
 .vcwork{display:flex;flex-direction:column;gap:10px}
+.vcnotes{margin:6px 0}.vcabc{max-width:420px}
 .hslist{padding-left:1.2em;display:flex;flex-direction:column;gap:6px;margin:6px 0}
 .hslist li.done{color:var(--muted)}
 .vcitem{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
@@ -501,6 +502,7 @@ tr.grp td{font-weight:600;padding-top:10px;color:var(--accent)}
         <div class="label" id="vcStep"></div>
         <h3 id="vcHead"></h3>
         <p id="vcHow"></p>
+        <div id="vcNotes" class="vcnotes" hidden></div>
         <div id="vcStage"></div>
         <div id="vcCtl"></div>
       </div>
@@ -4675,7 +4677,20 @@ const Vocab={st:null,ex:null,timer:null,bt:[],loopEv:[],hearT:[],hearI:null,
     on("vcFast",()=>{if(s===4||s===5)x.lbpm=Math.min(160,this.loopBpm(x,v)+5);else x.bpm=Math.min(160,x.bpm+5);saveSettings();this.renderEx()});
     on("vcScanBtn",async()=>{await this.scan(true);this.render()});
     on("vcSkip",()=>{const b=$("#vcSkip");if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Sicher? Nochmal tippen.";return}this.log(id,{ok:true,skip:true});this.passStage(id)});
-    this.draw()},
+    this.notes(v);this.draw()},
+  /* Notenbild der Phrase: ein Takt 4/4, darunter Zählzeiten und Silben */
+  abc(v,k){const t0=Licks.tonic(k),U=4;const evs=[];let grace=null;
+    v.n.forEach(([d,l],i)=>{if(l<.25&&i<v.n.length-1){grace=t0+d;evs.push({g:t0+d,len:0});return}const prev=evs[evs.length-1];let len=l;if(prev&&prev.len===0)len+=v.n[i-1][1];evs.push({n:t0+d,len,lab:vcBeats(v)[i].replace(/e|a/,"").replace(/^\d+/,x=>String((+x-1)%4+1)),syl:lkSyl(d)+(prev&&prev.len===0?"":"")})});
+    const pit=m=>{const [L,a]=NT_SP[mod(m,12)],o=Math.floor(m/12)-1;return (a===1?"^":a===-1?"_":"")+(o>=5?L.toLowerCase()+"'".repeat(o-5):L+",".repeat(Math.max(0,4-o)))};
+    let pos=0,out="",cnt=[],syl=[];const bar=4*U;
+    const put=(m,u,tie)=>{out+=(m==null?"z":pit(m))+(u===1?"":u)+(tie?"-":"")+" "};
+    evs.forEach(e=>{if(pos>0&&pos%bar===0&&!/\| $/.test(out))out+="| ";if(e.len===0){out+="{"+pit(e.g)+"}";return}let u=Math.round(e.len*U);cnt.push(e.lab);syl.push(e.syl);
+      while(u>0){const room=bar-(pos%bar),take=Math.min(u,room);u-=take;put(e.n,take,u>0);pos+=take;if(pos%bar===0&&u>0)out+="| "}});
+    if(pos%bar){let r=bar-(pos%bar);while(r>0){const t=r>=8?8:r>=4?4:r>=2?2:1;out+="z"+(t===1?"":t)+" ";r-=t}}
+    return "X:1\nM:4/4\nL:1/16\nK:C\n"+out.trim()+"|]\nw: "+cnt.join(" ")+"\nw: "+syl.join(" ")+"\n"},
+  notes(v){const el=$("#vcNotes");if(!el)return;if(v.k!=="m"){el.hidden=true;el.dataset.k="";return}const k=this.st&&this.st.mode==="loop"?this.st.k:this.keyNow(),key=v.id+"|"+k;el.hidden=false;
+    if(el.dataset.k===key)return;el.dataset.k=key;el.innerHTML='<div class="small muted">So steht es in Noten ('+KEYNAME[k]+'). Achtel geswingt: lang–kurz, die Und kommt etwas später. Darunter die Zählzeiten und Silben.</div><div class="vcabc"></div>';
+    drawAbc(el.querySelector(".vcabc"),this.abc(v,k),360)},
   loopBpm(x,v){return x.lbpm||Math.min(VC_CTX[v.ctx].bpm,(x.bpm||70)+10)},
   /* Tonart der nächsten Übung: Anzeige vor dem Start und Übung danach nutzen dieselbe */
   keyNow(){if(this.st&&this.st.k!=null&&this.st.mode!=="loop")return this.st.k;const id=this.ex.id,v=VOCI[id],x=this.it(id);
