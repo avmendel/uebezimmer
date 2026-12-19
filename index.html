@@ -5026,7 +5026,9 @@ const dayIndex=()=>Math.floor(new Date(today()+"T12:00:00").getTime()/864e5);
 function minutesFor(shares,total){const m=shares.map(s=>Math.max(1,Math.round(s*total)));let diff=total-m.reduce((a,b)=>a+b,0),i=0;while(diff!==0&&i<200){const j=i%m.length;if(diff>0){m[j]++;diff--}else if(m[j]>1){m[j]--;diff++}i++}return m}
 function planQueue(){return planRotation().flatMap(day=>{const sum=day.reduce((a,b)=>a+(+b.share||1),0);return day.map(b=>Object.assign({},b,{w:(+b.share||1)/sum}))})}
 function lastOpenBlocks(){const prev=DAYS.filter(d=>d.date<today()&&Array.isArray(d.blocks)).sort((a,b)=>b.date.localeCompare(a.date))[0];if(!prev)return [];
-  const open=prev.blocks.filter(b=>!b.repair&&b.type!=="ap"&&TYPE_PANEL(b.type)&&b.leftMs>=60000&&(!b.done||b.skipped));
+  /* Nur Bausteine übernehmen, die im aktuellen Plan noch vorkommen: Pausiertes (z. B. Song-Trainer) wandert sonst Tag für Tag als Erstes mit */
+  const inPlan=new Set(planQueue().map(b=>b.type));
+  const open=prev.blocks.filter(b=>!b.repair&&b.type!=="ap"&&inPlan.has(b.type)&&TYPE_PANEL(b.type)&&b.leftMs>=60000&&(!b.done||b.skipped));
   return open.sort((x,y)=>(x.skipped?1:0)-(y.skipped?1:0)).map(b=>Object.assign({},b,{text:"Übrig vom "+prev.date.split("-").reverse().slice(0,2).join(".")+". "+(b.text||"").replace(/^Übrig vom [^.]*\.[^.]*\. /,""),min:Math.ceil(b.leftMs/60000)}))}
 /* Tagesplan: erst Übriggebliebenes vom letzten Übetag (höchstens die Hälfte), dann weiter in der Plan-Schleife an der Stelle, wo zuletzt aufgehört wurde */
 function todayBlocks(total,advance){
