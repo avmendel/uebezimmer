@@ -290,8 +290,6 @@ details summary{cursor:pointer;color:var(--muted);font-size:.9rem}
 .repc .t{font-weight:600}.repc .d{margin:4px 0 8px;color:var(--muted)}.repc.done{opacity:.6}
 .sheet{background:#fff;border-radius:10px;padding:6px 4px;margin:8px 0;color:#000;overflow-x:auto}
 .sheet .sg-cur,.sheet .sg-cur *{fill:#9a6c16;stroke:#9a6c16}
-.sheet .sg-miss,.sheet .sg-miss *{fill:#c0392b;stroke:#c0392b}
-.sheet .sg-hide,.sheet .sg-hide *{opacity:0;transition:opacity .15s}
 .qr{background:#fff;padding:8px;border-radius:10px;width:220px;max-width:100%}.qr svg{width:100%;height:auto;display:block}
 #syncCard summary{cursor:pointer}
 tr.grp td{font-weight:600;padding-top:10px;color:var(--accent)}
@@ -3617,159 +3615,9 @@ const Echo={timed:true,running:false,timers:[],notes:[],cyc:null,bpm:84,key:0,
     const fb=$("#oFb");if(fb){fb.className="fb "+(ok?"ok":"no");fb.textContent=ok?"Richtig, Rhythmus ±"+rdev+" ms":!pitchOk?"Gesucht: "+mel.map(x=>SOL[mod(x,12)]).join(" "):"Töne richtig, Rhythmus ±"+rdev+" ms"}}
 };
 
-/* ---------- Blattlesen (Vom-Blatt-Modul, v2) ---------- */
-/* Feine Stufen statt großer Sprünge. Schwerpunkt: zwei Stimmen unabhängig (Gegenbewegung, Ergänzungsrhythmus, Imitation wie bei Bach).
-   Innerhalb einer Stufe regelt das Tempo nach: Ziel etwa 80 % Treffer. Dazu Vorauslesen (Takt verschwindet) und Sprünge ohne Hinschauen. */
-const KSIG={C:{},G:{F:1},D:{F:1,C:1},A:{F:1,C:1,G:1},E:{F:1,C:1,G:1,D:1},F:{B:-1},Bb:{B:-1,E:-1},Eb:{B:-1,E:-1,A:-1},Ab:{B:-1,E:-1,A:-1,D:-1}};
-const SG_K1=["C"],SG_K2=["C","G","F"],SG_K3=["C","G","F","D","Bb"],SG_K4=["C","G","F","D","Bb","A","Eb"],SG_K5=["C","G","F","D","Bb","A","Eb","E","Ab"];
-/* lh: 0 keine, 1 Ganze, 2 Halbe, 3 Viertel, 4 Gegenbewegung, 5 Ergänzungsrhythmus, 6 Imitation, 7 beide Hände frei mit Achteln */
-const SIGHT_P=[
-  {d:"Rechte Hand allein, C-Dur, fünf Töne, Viertel und Halbe",lh:0,lo:0,hi:4,leap:1,rhy:0,keys:SG_K1,bars:4,bpm:60},
-  {d:"Dazu links ganze Noten",lh:1,lo:0,hi:4,leap:1,rhy:0,keys:SG_K1,bars:4,bpm:60},
-  {d:"Links Halbe, auch G- und F-Dur",lh:2,lo:0,hi:4,leap:1,rhy:0,keys:SG_K2,bars:4,bpm:60},
-  {d:"Rechts größerer Umfang und Terzsprünge, punktierte Halbe",lh:2,lo:-1,hi:7,leap:2,rhy:1,keys:SG_K2,bars:4,bpm:60},
-  {d:"Links Viertel, schrittweise",lh:3,lo:-1,hi:7,leap:2,rhy:1,keys:SG_K2,bars:4,bpm:60},
-  {d:"Dazu D- und B-Dur",lh:3,lo:-1,hi:7,leap:2,rhy:1,keys:SG_K3,bars:4,bpm:60},
-  {d:"Rechts Achtel und Quartsprünge",lh:3,lo:-2,hi:8,leap:3,rhy:2,keys:SG_K3,bars:4,bpm:60},
-  {d:"Zwei Stimmen in Gegenbewegung",lh:4,lo:-2,hi:8,leap:2,rhy:1,keys:SG_K2,bars:4,bpm:58},
-  {d:"Gegenbewegung, acht Takte",lh:4,lo:-2,hi:8,leap:3,rhy:1,keys:SG_K3,bars:8,bpm:60},
-  {d:"Ergänzungsrhythmus: Links bewegt sich, wenn rechts hält",lh:5,lo:-2,hi:8,leap:2,rhy:1,keys:SG_K2,bars:4,bpm:56},
-  {d:"Ergänzungsrhythmus mit Achteln",lh:5,lo:-2,hi:8,leap:2,rhy:2,keys:SG_K2,bars:4,bpm:56},
-  {d:"Ergänzungsrhythmus, acht Takte, bis zwei Vorzeichen",lh:5,lo:-3,hi:9,leap:3,rhy:2,keys:SG_K3,bars:8,bpm:58},
-  {d:"Imitation: Links spielt das Motiv einen Takt später nach",lh:6,lo:-2,hi:7,leap:2,rhy:1,keys:SG_K2,bars:4,bpm:56},
-  {d:"Imitation mit Achteln",lh:6,lo:-2,hi:8,leap:2,rhy:2,keys:SG_K3,bars:4,bpm:56},
-  {d:"Imitation, acht Takte, Quintsprünge",lh:6,lo:-3,hi:9,leap:4,rhy:2,keys:SG_K3,bars:8,bpm:58},
-  {d:"Beide Hände frei mit Achteln",lh:7,lo:-3,hi:9,leap:3,rhy:2,keys:SG_K3,bars:4,bpm:56},
-  {d:"Beide frei, bis drei Vorzeichen",lh:7,lo:-3,hi:9,leap:4,rhy:2,keys:SG_K4,bars:8,bpm:58},
-  {d:"Beide frei, Sextsprünge, bis vier Vorzeichen",lh:7,lo:-4,hi:10,leap:5,rhy:3,keys:SG_K5,bars:8,bpm:60}];
-const SIGHT_LV=SIGHT_P.map(p=>p.d);
-const SG_RHY=[
-  [[2,2,2,2],[4,2,2],[2,2,4],[4,4],[2,4,2]],
-  [[2,2,2,2],[4,2,2],[2,2,4],[4,4],[2,4,2],[6,2],[8]],
-  [[2,2,2,2],[4,2,2],[2,2,4],[4,4],[6,2],[1,1,2,2,2],[2,1,1,4],[2,2,1,1,2],[4,1,1,2]],
-  [[2,2,2,2],[1,1,2,2,2],[2,1,1,2,2],[3,1,2,2],[1,1,1,1,2,2],[2,2,1,1,1,1],[4,1,1,2],[3,1,4]]];
-const SG_LOOK=["aus","½ Takt voraus","1 Takt voraus"];
-function sightGen(L){const P=SIGHT_P[Math.min(SIGHT_P.length,Math.max(1,L))-1],key=rnd(P.keys),ks=KSIG[key],tl=LET.indexOf(key[0]);
-  const bars=P.bars,pos0=tl+7*4,tonL=pos0-(tl<=4?7:14);
-  const midiOf=n=>{const l=mod(n,7),o=Math.floor(n/7);return 12*(o+1)+LETPC[l]+(ks[LET[l]]||0)};
-  const abcOf=n=>{const l=mod(n,7),o=Math.floor(n/7);let s=LET[l];if(o>=5){s=s.toLowerCase()+"'".repeat(o-5)}else s+=",".repeat(4-o);return s};
-  const lo=Math.max(P.lo,28-pos0),hi=Math.min(P.hi,40-pos0);
-  const step=(cur,mx,a,b)=>{let g=0,nx;do{const sz=Math.random()<.6?1:1+Math.floor(Math.random()*mx);nx=cur+(Math.random()<.5?-1:1)*(Math.random()<.1?0:Math.min(mx,sz))}while((nx<a||nx>b)&&g++<30);return Math.max(a,Math.min(b,nx))};
-  /* rechte Hand */
-  const R=[];let cur=rnd([0,2,4].filter(x=>x>=lo&&x<=hi));
-  for(let b=0;b<bars;b++){const last=b===bars-1;const pat=last?(P.rhy>=2?rnd([[4,4],[2,2,4],[8]]):rnd([[4,4],[8]])):rnd(SG_RHY[P.rhy]);const notes=[];
-    pat.forEach((d,i)=>{if(!(b===0&&i===0))cur=step(cur,P.leap,lo,hi);if(last&&i===pat.length-1)cur=Math.abs(cur-7)<Math.abs(cur)&&7<=hi?7:0;notes.push({s:cur,d})});R.push(notes)}
-  /* linke Hand */
-  let Lh=null;if(P.lh){Lh=[];const lmin=tonL-4,lmax=Math.min(tonL+5,pos0+lo-1);let lc=0;const cand=[0,-3,3,4,-2,2];
-    for(let b=0;b<bars;b++){const first=b===0,last=b===bars-1,rp=R[b].map(x=>x.d);let bar=[];
-      if(last){bar=[{s:0,d:8}]}
-      else if(P.lh===1)bar=[{s:first?0:rnd([0,-3,3]),d:8}];
-      else if(P.lh===2)bar=[{s:first?0:rnd(cand),d:4},{s:rnd(cand),d:4}];
-      else if(P.lh===3){bar=[0,1,2,3].map(i=>{if(!(first&&i===0))lc=step(lc,P.leap>2?2:1,lmin-tonL,lmax-tonL);return {s:lc,d:2}})}
-      else if(P.lh===4){/* Gegenbewegung zur rechten Hand, Schlag für Schlag */
-        const at=q=>{let t=0;for(const x of R[b]){if(t+x.d>q*2)return x.s;t+=x.d}return R[b][R[b].length-1].s};let prev=b?(()=>{const p=R[b-1];return p[p.length-1].s})():at(0);
-        bar=[0,1,2,3].map(i=>{const r=at(i),dir=r>prev?-1:r<prev?1:0;prev=r;if(!(first&&i===0)){let nx=lc+(dir||rnd([-1,1]))*(Math.random()<.25&&P.leap>2?2:1);if(nx<lmin-tonL||nx>lmax-tonL)nx=lc-(dir||1);lc=Math.max(lmin-tonL,Math.min(lmax-tonL,nx))}return {s:lc,d:2}})}
-      else if(P.lh===5){/* Ergänzungsrhythmus: wo rechts lang ist, bewegt sich links */
-        let lp=rp.slice().reverse();if(lp.every(x=>x===lp[0]))lp=lp[0]<=2?rnd([[4,4],[8],[6,2]]):[2,2,2,2];
-        bar=lp.map((d,i)=>{if(!(first&&i===0))lc=step(lc,Math.min(P.leap,3),lmin-tonL,lmax-tonL);return {s:lc,d}})}
-      else if(P.lh===6){/* Imitation: Motiv der rechten Hand aus dem Takt davor, eine Oktave tiefer */
-        if(first)bar=[{s:0,d:8}];else{const src=R[b-1];const off=-7-(tl<=4?0:7);bar=src.map(x=>{let s=x.s+off+pos0-tonL;while(s+tonL>lmax)s-=7;while(s+tonL<lmin-5&&s+7+tonL<=lmax)s+=7;return {s,d:x.d}})}}
-      else{let lp=rnd(SG_RHY[Math.min(P.rhy,2)]);bar=lp.map((d,i)=>{if(!(first&&i===0))lc=step(lc,Math.min(P.leap,4),lmin-tonL,lmax-tonL);return {s:lc,d}})}
-      Lh.push(bar);if(bar.length)lc=bar[bar.length-1].s}}
-  /* Notentext und Ereignisse */
-  const ev=[],mark=P.leap>=3;
-  const voice=(bars0,base,hand,above)=>bars0.map((bar,b)=>{let t=0,prevS=null;const toks=bar.map((x,i)=>{const n=base+x.s;ev.push({b:b*4+t/2,m:midiOf(n),bar:b,h:hand});t+=x.d;
-      const pv=i?bar[i-1].s:(b?(bars0[b-1][bars0[b-1].length-1]||{}).s:null);const jump=mark&&pv!=null&&Math.abs(x.s-pv)>=4;
-      return (jump?'"'+(above?"^":"_")+(x.s>pv?"↑":"↓")+'"':"")+abcOf(n)+(x.d===1?"":x.d)});return beam(toks,bar.map(x=>x.d))});
-  const rh=voice(R,pos0,"r",true),lh=Lh?voice(Lh,tonL,"l",false):null;
-  const head="X:1\nM:4/4\nL:1/8\nK:"+key+"\n"+(lh?"%%staves {1 2}\nV:1 clef=treble\nV:2 clef=bass\n":"");
-  let body="";for(let s=0;s<bars;s+=4){const r=rh.slice(s,s+4).join(" | ")+" |",l=lh?lh.slice(s,s+4).join(" | ")+" |":null;body+=lh?"[V:1] "+r+"\n[V:2] "+l+"\n":r+"\n"}
-  return {abc:head+body,ev,bars,key:key.replace("b","♭"),L}}
-function beam(toks,pat){let out="",acc=0;toks.forEach((tk,i)=>{const d=pat[i];out+=tk;acc+=d;const nx=pat[i+1];out+=(d===1&&nx===1&&acc%2===1)?"":" "});return out.trim()}
+/* ---------- Notensatz-Helfer (abcjs) ---------- */
 let ABCJS_P=null;
 function loadAbc(){if(window.ABCJS)return Promise.resolve();if(!ABCJS_P)ABCJS_P=new Promise((res,rej)=>{const s=document.createElement("script");s.src="abcjs-basic-min.js";s.onload=res;s.onerror=rej;document.head.appendChild(s)});return ABCJS_P}
-function sgInit(){if(!S.sight||typeof S.sight!=="object")S.sight={};const G=S.sight;if(!G.v){G.v=2;G.look=G.look||0;G.adj={};G.log=[];G.jLv=1;G.jLog=[];G.jHist=[];
-    /* Einstufung: Akkordmuster gehen, unabhängige Stimmen nicht → kurz vor der Gegenbewegung starten */
-    if(lvl("sight")<5){S.level.sight=5;S.hist.sight=[]}saveSettings()}return G}
-function sgLog(o){const G=sgInit();G.log.push(Object.assign({t:today()},o));if(G.log.length>300)G.log.splice(0,G.log.length-300)}
-const Sight={timed:true,running:false,ex:null,played:[],raf:0,endT:null,mode:"read",
-  bpm(){const G=sgInit(),L=lvl("sight");return Math.max(40,SIGHT_P[L-1].bpm+(G.adj[L]||0))},
-  mount(el){const G=sgInit();el.innerHTML=`<div class="row small" role="group"><button class="linkbtn" id="sgMRead" type="button" aria-pressed="${this.mode==="read"}">Vom Blatt spielen</button> · <button class="linkbtn" id="sgMJump" type="button" aria-pressed="${this.mode==="jump"}">Sprünge ohne Hinschauen</button></div><div id="sgBody"></div>`;
-    $("#sgMRead").onclick=()=>{this.stop();Jumps.stop();this.mode="read";this.mount(el)};$("#sgMJump").onclick=()=>{this.stop();this.mode="jump";this.mount(el)};
-    if(this.mode==="jump"){Jumps.mount($("#sgBody"));return}
-    $("#sgBody").innerHTML=`<div class="stage"><div class="keyname" id="sgHead">Blattlesen</div>
-    <p class="muted small">Ein Takt Einzählen, dann durchspielen, ohne anzuhalten. Lieber einen Ton auslassen als den Takt verlieren. Augen bleiben auf den Noten; Pfeile über einer Note warnen vor einem großen Sprung. Das Tempo regelt sich so, dass du etwa 8 von 10 Tönen triffst.</p>
-    <div class="sheet" id="sgSheet"></div><div class="fb" id="sgFb"></div></div>
-    <div class="row"><button class="btn primary" id="sgGo" type="button">Starten</button><button class="btn" id="sgNew" type="button">Neue Übung</button>
-    <span class="small muted">Tempo <button class="linkbtn" id="sgSlow" type="button">−</button><b class="mono" id="sgBpm">${this.bpm()}</b><button class="linkbtn" id="sgFast" type="button">+</button></span>
-    <span class="small muted">Vorauslesen <select id="sgLook">${SG_LOOK.map((x,i)=>'<option value="'+i+'"'+(i===G.look?" selected":"")+'>'+x+'</option>').join("")}</select></span></div>
-    <p class="small muted" id="sgStat"></p>`;
-    $("#sgGo").onclick=()=>this.running?this.stop():this.start();$("#sgNew").onclick=()=>{this.stop();this.next()};
-    const tAdj=d=>{const L=lvl("sight");G.adj[L]=(G.adj[L]||0)+d;saveSettings();$("#sgBpm").textContent=this.bpm()};
-    $("#sgSlow").onclick=()=>tAdj(-4);$("#sgFast").onclick=()=>tAdj(4);
-    $("#sgLook").onchange=e=>{G.look=+e.target.value;saveSettings()};
-    if(!this.ex||this.ex.L!==lvl("sight"))this.ex=sightGen(lvl("sight"));this.draw();this.stat()},
-  stat(){const el=$("#sgStat");if(!el)return;const G=sgInit(),r=G.log.filter(x=>x.L===lvl("sight")).slice(-10);el.textContent=r.length?"Diese Stufe, letzte "+r.length+": im Schnitt "+Math.round(r.reduce((a,x)=>a+x.acc,0)/r.length*100)+" % getroffen.":""},
-  async draw(){const el=$("#sgSheet");if(!el)return;$("#sgHead").textContent=this.ex.key+"-Dur · "+this.ex.bars+" Takte";
-    try{await loadAbc();ABCJS.renderAbc(el,this.ex.abc,{add_classes:true,responsive:"resize",staffwidth:620,paddingtop:0,paddingbottom:0})}catch(e){el.textContent="Noten konnten nicht geladen werden."}},
-  next(){this.ex=sightGen(lvl("sight"));this.draw();const f=$("#sgFb");if(f){f.className="fb";f.textContent=""}},
-  barEls(b){return document.querySelectorAll("#sgSheet .abcjs-mm"+b+".abcjs-note, #sgSheet .abcjs-mm"+b+".abcjs-rest, #sgSheet .abcjs-mm"+b+".abcjs-annotation")},
-  start(){if(this.mode==="jump"){Jumps.start();return}if(!this.ex)this.next();if(!hasPiano){toast("Ohne Klavier läuft nur das Metronom, ohne Prüfung")}
-    this.running=true;this.played=[];Metro.start(this.bpm(),true);const b=$("#sgGo");if(b)b.textContent="Stoppen";const look=sgInit().look;
-    const total=(this.ex.bars*4+.6)*Metro.beat*1000;clearTimeout(this.endT);this.endT=setTimeout(()=>this.finish(),Metro.t0p-performance.now()+total);
-    document.querySelectorAll("#sgSheet .sg-miss,#sgSheet .sg-hide").forEach(e=>e.classList.remove("sg-miss","sg-hide"));let hidden=-1;
-    const tick=()=>{if(!this.running)return;const beat=(performance.now()-Metro.t0p)/(Metro.beat*1000),bar=Math.floor(beat/4);
-      document.querySelectorAll("#sgSheet .sg-cur").forEach(e=>e.classList.remove("sg-cur"));if(beat>=0)document.querySelectorAll("#sgSheet .abcjs-note.abcjs-mm"+bar).forEach(e=>e.classList.add("sg-cur"));
-      if(look&&beat>=0){const upto=look===2?bar:(beat-bar*4>=2?bar:bar-1);while(hidden<upto){hidden++;this.barEls(hidden).forEach(e=>e.classList.add("sg-hide"))}}
-      this.raf=requestAnimationFrame(tick)};this.raf=requestAnimationFrame(tick)},
-  stop(){Jumps.stop();this.running=false;clearTimeout(this.endT);cancelAnimationFrame(this.raf);Metro.stop();document.querySelectorAll("#sgSheet .sg-cur").forEach(e=>e.classList.remove("sg-cur"));const b=$("#sgGo");if(b)b.textContent="Starten"},
-  on(n,v,ts){if(this.mode==="jump"){Jumps.on(n);return}if(!this.running)return;this.played.push({b:(ts-Metro.t0p)/(Metro.beat*1000),m:n,used:false})},
-  finish(){const ex=this.ex,bpm=this.bpm();this.stop();document.querySelectorAll("#sgSheet .sg-hide").forEach(e=>e.classList.remove("sg-hide"));
-    if(!hasPiano){const f=$("#sgFb");if(f){f.className="fb";f.textContent="Durchgespielt. Ohne Klavieranschluss keine Auswertung."}if(Runner.on)setTimeout(()=>{if(Runner.on&&Host.cur===this){this.next();this.start()}},2500);return}
-    let hit=0;const missBars=new Set(),hh={r:[0,0],l:[0,0]};
-    ex.ev.forEach(e=>{hh[e.h][1]++;const p=this.played.find(x=>!x.used&&x.m===e.m&&Math.abs(x.b-e.b)<=.45);if(p){p.used=true;hit++;hh[e.h][0]++}else missBars.add(e.bar)});
-    const extra=this.played.filter(x=>!x.used&&x.b>-.5).length,acc=Math.max(0,(hit-extra*.5)/ex.ev.length),ok=acc>=.8;
-    /* Feinregelung innerhalb der Stufe: über 95 % schneller, unter 70 % langsamer */
-    const G=sgInit(),L=ex.L;if(acc>=.95)G.adj[L]=Math.min(24,(G.adj[L]||0)+2);else if(acc<.7)G.adj[L]=Math.max(-16,(G.adj[L]||0)-3);
-    sgLog({L,acc:Math.round(acc*100)/100,bpm,look:G.look,r:hh.r[1]?Math.round(hh.r[0]/hh.r[1]*100):null,l:hh.l[1]?Math.round(hh.l[0]/hh.l[1]*100):null});
-    Stats.add("sight",ok,0);adapt("sight",ok);
-    missBars.forEach(b=>document.querySelectorAll("#sgSheet .abcjs-note.abcjs-mm"+b).forEach(e=>e.classList.add("sg-miss")));
-    const f=$("#sgFb");if(f){f.className="fb "+(ok?"ok":"no");f.textContent=hit+" von "+ex.ev.length+" Tönen richtig und im Takt"+(extra?", "+extra+" falsche":"")+(hh.l[1]?" · rechts "+Math.round(hh.r[0]/hh.r[1]*100)+" %, links "+Math.round(hh.l[0]/hh.l[1]*100)+" %":"")+(ok?". Sauber.":missBars.size?". Markiert: Takte mit Fehlern.":"")}
-    $("#sgBpm")&&($("#sgBpm").textContent=this.bpm());this.stat();
-    if(ok)good();if(Runner.on&&Host.cur===this)setTimeout(()=>{if(Runner.on&&Host.cur===this){this.next();this.start()}},3500);else{const b=$("#sgGo");if(b)b.textContent="Nochmal"}
-    this.ex=Object.assign({},ex)}
-};
-/* Sprünge ohne Hinschauen: zwei Noten stehen da, Augen bleiben auf dem Blatt. Erst die erste greifen, dann springen. */
-const JUMP_D=["Quarte und Quinte, weiße Tasten, rechte Hand","Sexte bis Oktave, weiße Tasten, rechte Hand","Linke Hand dazu, Quinte bis Oktave","Beide Hände, mit Vorzeichen, bis Dezime"];
-const Jumps={running:false,st:null,n:0,res:[],
-  mount(el){const G=sgInit();el.innerHTML=`<div class="stage"><div class="keyname">Sprünge ohne Hinschauen · Stufe ${G.jLv} von ${JUMP_D.length}</div>
-    <p class="muted small">${JUMP_D[G.jLv-1]}. Erst die erste Note greifen, dann den Sprung zur zweiten, <b>ohne auf die Tasten zu schauen</b>. Orientier dich am Abstand und an den schwarzen Tasten. Zehn Sprünge pro Runde.</p>
-    <div class="sheet" id="jpSheet"></div><div class="fb" id="jpFb"></div></div>
-    <div class="row"><button class="btn primary" id="jpGo" type="button">${this.running?"Stoppen":"Starten"}</button></div><p class="small muted" id="jpStat"></p>`;
-    $("#jpGo").onclick=()=>this.running?this.stop():this.start();this.stat()},
-  stat(){const el=$("#jpStat");if(!el)return;const r=sgInit().jLog.slice(-5);el.textContent=r.length?"Letzte Runden: "+r.map(x=>x.ok+"/10").join(", "):""},
-  make(){const G=sgInit(),L=G.jLv,white=[0,2,4,5,7,9,11],left=L>=3&&Math.random()<.5;
-    const ivs=L===1?[5,7]:L===2?[9,11,12,8]:L===3?[7,9,12]:[7,8,9,12,14,15,16];let a,b,g=0;
-    do{a=left?rnd([43,45,47,48,50,52,53,55]):rnd([60,62,64,65,67,69,71,72]);if(L>=4)a+=rnd([0,0,1,-1]);const iv=rnd(ivs)*(Math.random()<.5?1:-1);b=a+iv}
-    while(g++<50&&((L<4&&(!white.includes(mod(a,12))||!white.includes(mod(b,12))))||(left?(b<36||b>59):(b<55||b>84))));
-    return {a,b,left,step:0,t1:0,err:false}},
-  async draw(){const s=this.st,el=$("#jpSheet");if(!s||!el)return;const A=x=>abcVoice([[{n:[x],d:4}]]).replace(/\|$/,"");
-    await drawAbc(el,"X:1\nM:none\nL:1/4\nK:C clef="+(s.left?"bass":"treble")+"\n"+A(s.a)+" "+A(s.b)+"|\n",300)},
-  start(){this.running=true;this.n=0;this.res=[];const b=$("#jpGo");if(b)b.textContent="Stoppen";this.next()},
-  stop(){this.running=false;this.st=null;const b=$("#jpGo");if(b)b.textContent="Starten"},
-  next(){if(!this.running)return;if(this.n>=10){this.done();return}this.st=this.make();this.draw();const f=$("#jpFb");if(f){f.className="fb";f.textContent="Sprung "+(this.n+1)+" von 10"}},
-  on(n){const s=this.st;if(!this.running||!s)return;lastInput=performance.now();
-    if(s.step===0){if(n===s.a){s.step=1;s.t1=performance.now()}return}
-    const ok=n===s.b,ms=performance.now()-s.t1;this.res.push({ok:ok&&!s.err,ms});this.n++;const f=$("#jpFb");
-    if(ok){good();if(f){f.className="fb ok";f.textContent="Getroffen, "+(ms/1000).toFixed(1)+" s"}}else{bad();if(f){f.className="fb no";f.textContent="Daneben: "+DE[mod(n,12)]+" statt "+DE[mod(s.b,12)]}}
-    this.st=null;setTimeout(()=>this.next(),900)},
-  done(){const G=sgInit(),ok=this.res.filter(x=>x.ok).length,ms=Math.round(this.res.reduce((a,x)=>a+x.ms,0)/this.res.length);
-    G.jLog.push({t:today(),L:G.jLv,ok,ms});if(G.jLog.length>200)G.jLog.splice(0,G.jLog.length-200);Stats.add("sight",ok>=8,ms);
-    let msg=ok+" von 10 getroffen, im Schnitt "+(ms/1000).toFixed(1)+" s.";if(ok>=9&&G.jLv<JUMP_D.length){G.jLv++;msg+=" Nächste Stufe: "+JUMP_D[G.jLv-1]+".";bonus(15)}else if(ok<=4&&G.jLv>1){G.jLv--;msg+=" Eine Stufe zurück."}
-    saveSettings();this.running=false;const b=$("#jpGo");if(b)b.textContent="Neue Runde";const f=$("#jpFb");if(f){f.className="fb "+(ok>=8?"ok":"no");f.textContent=msg}this.stat()}
-};
-
-/* ---------- Notensatz-Helfer (abcjs) ---------- */
 const NT_SP={0:["C",0],1:["D",-1],2:["D",0],3:["E",-1],4:["E",0],5:["F",0],6:["F",1],7:["G",0],8:["A",-1],9:["A",0],10:["B",-1],11:["B",0]};
 /* events: [{n:[midi..], d:len, f:"1"?, ch:"Cm7"?}] je Takt aufgeteilt durch bar:true; gibt ABC-Text eines Systems zurück */
 function abcVoice(bars,beat,perLine){return bars.map(bar=>{const st={};let acc0=0;return bar.map(ev=>{const notes=ev.n.map(m=>{const [L,a]=NT_SP[mod(m,12)];const o=Math.floor(m/12)-1,key=L+o;const cur=st[key]||0;let acc="";if(cur!==a){acc=a===1?"^":a===-1?"_":"=";st[key]=a}
@@ -4230,12 +4078,11 @@ const SK={
   tech:{name:"Technik",levels:TECH.map(t=>t.d),mod:Tech,title:"Technik mit Metronom",text:"Gleichmäßig vor schnell. Die App misst Timing und Anschlag."},
   names:{name:"Stufen und Namen",levels:NAMES_D,mod:Names,title:"Stufen und Namen",text:"Akkordnamen und Stufen ineinander übersetzen. Erst do bestimmen, dann die Stufe."},
   echo:{name:"Echo",levels:ECHO.map(e=>e.d),mod:Echo,title:"Echo: nachspielen",text:"Die App spielt vor, du spielst im nächsten Takt nach."},
-  sight:{name:"Blattlesen",levels:SIGHT_LV,mod:Sight,title:"Blattlesen",text:"Durchspielen, ohne anzuhalten. Augen auf den Noten, lieber einen Ton auslassen als den Takt verlieren."},
   hanon:{name:"Hanon",levels:HANON_PARTS,mod:Hanon,title:"Technik: Hanon",text:"Aktuelle Nummer aus dem Heft, Sechzehntel zum Metronom. Gleichmäßig vor schnell."},
   shell:{name:"Shells und Stimmführung",levels:SH_LEVELS,mod:Shell,title:"Shells und Stimmführung",text:"Links Grundton, rechts Terz und Septime. Schnell greifen, kurze Wege."},
   comp:{name:"Begleiten",levels:COMP_PATS.map(p=>p.n),mod:Comp,title:"Begleiten: Rhythmuspatterns",text:"Shells im Rhythmus, wie ein Begleiter für Gesang oder Solo."}
 };
-const EAR_IDS=["dofind","dohold","ear","bass","prog","names","chords","rhythm","ap"],PIANO_IDS=["hanon","shell","comp","tech","blind","voice","echo","sight"];
+const EAR_IDS=["dofind","dohold","ear","bass","prog","names","chords","rhythm","ap"],PIANO_IDS=["hanon","shell","comp","tech","blind","voice","echo"];
 const PHONE_TYPES=EAR_IDS.concat(["listen","song"]);
 
 /* ---------- Host ---------- */
@@ -5110,6 +4957,12 @@ const DEFAULT_ROTATION=[
   [blk("dofind",.15),blk("prog",.1),blk("song",.35),blk("echo",.15),blk("voice",.1),blk("blind",.05),blk("dohold",.1)],
   [blk("dofind",.15),blk("names",.1),blk("song",.35),blk("tech",.1),blk("rec",.15,{title:"Freies Spiel",text:"Frei über Blues in F oder die Form von Autumn Leaves. Wird aufgenommen, nicht bewertet."}),blk("blind",.05),blk("ear",.1)]];
 let PLAN={"title": "Woche 2: Autumn Leaves mit dem Song-Trainer", "note": "Neu im Reiter Song: der Song-Trainer. Er führt dich in kleinen Schritten durch Autumn Leaves, erst die Form im Kopf, dann Grundtöne, Shells, Melodie und beides zusammen. Am Mac prüft die App, was du greifst, und schaltet den nächsten Schritt selbst frei. Abhaken musst du nichts mehr, ein Fehler pro Durchgang ist erlaubt.", "rotation": [[{"share": 0.15, "text": "Keine Kadenz. do summen, dann sofort tippen. Tempo zählt mehr als Treffer.", "title": "do finden", "type": "dofind"}, {"share": 0.4, "text": "Song-Trainer im Reiter Song: der nächste Schritt.", "title": "Song: Autumn Leaves", "type": "song"}, {"share": 0.1, "text": "Nur die tiefste Stimme. Als Stufe singen, dann tippen.", "title": "Bass hören", "type": "bass"}, {"share": 0.1, "text": "Erst das do, dann die Stufe, dann der Name.", "title": "Stufen und Namen", "type": "names"}, {"bpm": 70, "metronome": true, "share": 0.15, "text": "Links nur die Grundtöne des A-Teils auf Zählzeit 1: C, F, B♭, E♭, A, D, G. Rechts zwei, drei Töne aus g-Moll. Zwei Takte spielen, zwei Takte Pause.", "title": "Freies Spiel", "type": "rec"}, {"share": 0.1, "text": "Erst singen, dann tippen.", "title": "Melodien hören", "type": "ear"}], [{"share": 0.15, "text": "Keine Kadenz. do summen, dann sofort tippen. Tempo zählt mehr als Treffer.", "title": "do finden", "type": "dofind"}, {"share": 0.1, "text": "Erst das do, dann die Stufe, dann der Name.", "title": "Stufen und Namen", "type": "names"}, {"share": 0.4, "text": "Song-Trainer im Reiter Song: der nächste Schritt.", "title": "Song: Autumn Leaves", "type": "song"}, {"share": 0.15, "text": "Die Griffe aus Autumn Leaves, langsam und ohne Fehlgriff. Grundton plus Septime oder plus Terz.", "title": "Voicings greifen", "type": "voice"}, {"share": 0.1, "text": "Nur die tiefste Stimme. Als Stufe singen, dann tippen.", "title": "Bass hören", "type": "bass"}, {"share": 0.1, "text": "do aus der Kadenz durch die Ablenkung tragen.", "title": "do halten", "type": "dohold"}], [{"share": 0.15, "text": "Keine Kadenz. do summen, dann sofort tippen. Tempo zählt mehr als Treffer.", "title": "do finden", "type": "dofind"}, {"share": 0.1, "text": "Erst den Bass, dann die Farbe.", "title": "Akkordfolgen erkennen", "type": "prog"}, {"share": 0.4, "text": "Song-Trainer im Reiter Song: der nächste Schritt.", "title": "Song: Autumn Leaves", "type": "song"}, {"bpm": 70, "metronome": true, "share": 0.15, "text": "Links die Grundtöne der ganzen Form, ein Ton pro Takt. Rechts höchstens ein Ton pro Takt. Ziel: ohne Anhalten bis zum Ende.", "title": "Freies Spiel", "type": "rec"}, {"share": 0.1, "text": "Nur die tiefste Stimme. Als Stufe singen, dann tippen.", "title": "Bass hören", "type": "bass"}, {"share": 0.1, "text": "Erst singen, dann tippen.", "title": "Melodien hören", "type": "ear"}]]};
+/* Entfernte Bausteine (Blattlesen läuft in einer anderen App) aus älteren Plänen streichen, die Stelle in der Plan-Schleife bleibt erhalten */
+const GONE=["sight"];
+function dropGone(p){if(!p)return p;const f=a=>Array.isArray(a)?a.filter(b=>!b||!GONE.includes(b.type)):a;if(Array.isArray(p.rotation))p.rotation=p.rotation.map(f).filter(a=>!Array.isArray(a)||a.length);if(p.blocks)p.blocks=f(p.blocks);return p}
+function moveQueue(){const k=S.qKey||"",i=k.lastIndexOf("|");if(i<0)return;const T=k.slice(i+1).split(",");if(!T.some(t=>GONE.includes(t)))return;
+  const now=planQueue().map(b=>b.type).join(",");if(T.filter(t=>!GONE.includes(t)).join(",")!==now)return;
+  const mv=n=>(n||0)-T.slice(0,n||0).filter(t=>GONE.includes(t)).length;S.qPos=mv(S.qPos);if(S.qStart!==undefined)S.qStart=mv(S.qStart);S.qKey=(PLAN.title||"")+"|"+now;saveSettings()}
 const validBlocks=a=>Array.isArray(a)&&a.length>0&&a.every(b=>b&&TYPE_PANEL(b.type)&&b.title);
 function planRotation(){if(Array.isArray(PLAN.rotation)&&PLAN.rotation.length&&PLAN.rotation.every(validBlocks))return PLAN.rotation;if(validBlocks(PLAN.blocks))return [PLAN.blocks];return DEFAULT_ROTATION}
 const dayIndex=()=>Math.floor(new Date(today()+"T12:00:00").getTime()/864e5);
@@ -5235,6 +5088,7 @@ function renderHome(){
   $("#planTitle").textContent=PLAN.title||"Übeplan";const n=$("#planNote");n.hidden=!PLAN.note;n.textContent=PLAN.note||"";
   const d=curDay();let rows;
   if(d&&d.blocks.some(b=>b.type==="rep"&&!b.done)){d.blocks=d.blocks.filter(b=>!(b.type==="rep"&&!b.done));persistDay(true)}
+  if(d&&d.blocks.some(b=>GONE.includes(b.type)&&!b.done)){d.blocks=d.blocks.filter(b=>!(GONE.includes(b.type)&&!b.done));persistDay(true)}
   Rep.home();
   if(d&&!S.apOn){const ap=d.blocks.filter(b=>b.type==="ap"&&!b.done);if(ap.length){d.blocks=d.blocks.filter(b=>!(b.type==="ap"&&!b.done));persistDay(true)}}
   if(d)rows=d.blocks.filter(b=>S.apOn||b.type!=="ap").map((b,i)=>({t:b.title,x:b.text,min:b.done?(b.skipped?"–":"✓"):(b.leftMs<b.ms-5000?fmt(b.leftMs):Math.round(b.ms/60000)+" min"),cls:b.done?"done":b===d.blocks[nextIdx(d)]&&practicedMs(d)>0?"cur":"",type:b.type,done:b.done,ms:b.done?0:Math.max(0,b.leftMs)}));
@@ -5299,7 +5153,6 @@ async function renderProgress(){const box=$("#pgBox");if(!box)return;const [days
     '<p class="small"><b>Griffe:</b> '+sit+' von '+pool.length+' sitzen'+(avgShell!=null?', im Schnitt '+avgShell.toFixed(1)+' s':'')+'</p>'+
     '<p class="small"><b>Hanon:</b> Nr. '+hn+', Tempo '+(hb||"–")+' von '+ht+' · '+Object.keys(H.done).length+' Nummern geschafft</p>'+
     '<p class="small"><b>Begleiten:</b> Pattern '+lvl("comp")+' von '+COMP_PATS.length+', '+CP_PH[Math.min(2,(C.ph||{})[lvl("comp")]||0)]+'</p>'+
-    (()=>{const G=sgInit(),r=G.log.slice(-10),j=G.jLog.slice(-3);return '<p class="small"><b>Blattlesen:</b> Stufe '+lvl("sight")+' von '+SIGHT_P.length+' ('+esc(SIGHT_P[lvl("sight")-1].d)+')'+(r.length?', letzte '+r.length+' Übungen im Schnitt '+Math.round(r.reduce((x,y)=>x+y.acc,0)/r.length*100)+' %':'')+(j.length?' · Sprünge: Stufe '+G.jLv+', zuletzt '+j.map(x=>x.ok+'/10').join(', '):'')+'</p>'})()+
     '<p class="small"><b>Autumn Leaves:</b> '+tr+' von '+TR_SEQ.length+' Schritten</p>'+
     (realDone?'<p class="small"><b>Heraushören:</b> '+esc(realDone)+'</p>':'')+'</div>'}
 async function loadLog(){
@@ -5376,7 +5229,7 @@ $("#macApply").onclick=()=>macApply(true);
 function applyState(p){
   const st=p.settings||{};if(Array.isArray(p.days)){p.days.forEach(d=>{if(d&&d.date&&d.date!==today()){Store.put("days",d.date,d);const i=DAYS.findIndex(x=>x.date===d.date);if(i>=0)DAYS[i]=d;else DAYS.push(d)}})}
   S.trainer=mergeTrainer(S.trainer,st.trainer);["level","hist","apClasses","apHist","techBpm","best","keyMode","voice","apOn","dur","lesson","songView","xp","freezes","qualCount","frozen","repaired","pauses"].forEach(k=>{if(st[k]!==undefined)S[k]=JSON.parse(JSON.stringify(st[k]))});
-  S.xpBase=S.xp;if(p.plan){PLAN=p.plan;if(LOCAL)LS.set("plan",p.plan)}
+  S.xpBase=S.xp;if(p.plan){PLAN=dropGone(p.plan);if(LOCAL)LS.set("plan",p.plan)}
   if(p.day&&p.day.date===today()){DAY=JSON.parse(JSON.stringify(p.day));DAY.updatedAt=Date.now();persistLocal()}
   saveSettings();renderHome();macSay("Stand übernommen. Offene Klavierblöcke: "+(DAY?DAY.blocks.filter(b=>!b.done&&PIANO_SET.includes(b.type)).length:0));toast("Stand übernommen")}
 const IMPORTING=new Set();
@@ -5460,7 +5313,7 @@ function confirmBtn(b){if(b.dataset.sure)return true;b.dataset.sure="1";const t=
 $("#qrBtn").onclick=()=>{const box=$("#qrBox");if(!box.hidden){box.hidden=true;return}const c=GH.cfg();if(!c)return;
   const url=location.origin+location.pathname+"#k="+encodeURIComponent(c.token)+"&r="+c.owner+"/"+c.repo;
   const q=qrcode(0,"M");q.addData(url);q.make();box.innerHTML='<div class="qr">'+q.createSvgTag({cellSize:4,margin:4,scalable:true})+'</div><p class="small">Mit der Kamera des anderen Geräts scannen und den Link öffnen. Das Gerät ist danach verbunden. Den Code niemandem zeigen, er enthält deinen Schlüssel.</p>';box.hidden=false};
-Store.onRemote=()=>{if(Runner.on||Rec.on||(typeof Sight!=="undefined"&&Sight.running))return;toast("Neuer Stand von einem anderen Gerät");setTimeout(()=>location.reload(),700)};
+Store.onRemote=()=>{if(Runner.on||Rec.on)return;toast("Neuer Stand von einem anderen Gerät");setTimeout(()=>location.reload(),700)};
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")Store.sync();else Store.flush()});
 window.addEventListener("pagehide",()=>Store.flush());
 /* Import aus dem alten Übezimmer */
@@ -5742,8 +5595,9 @@ buildKb();renderHome();
   if(s){/* Alle gespeicherten Schlüssel übernehmen, nicht nur die des Startzustands: sonst gehen neue Bereiche (z. B. hanon, vocab) beim Neuladen verloren und werden im Abgleich überschrieben. */Object.keys(s).forEach(k=>{if(s[k]!==undefined)S[k]=s[k]});S.level=Object.assign({},s.level||{});S.hist=Object.assign({},s.hist||{});S.best=Object.assign({streak:0,earLen:0},s.best||{});["frozen","repaired","pauses"].forEach(k=>{if(!Array.isArray(S[k]))S[k]=[]})}
   repInit();
   if(!Array.isArray(S.apClasses)||!S.apClasses.length)S.apClasses=[0,4,9];S.level.ap=S.apClasses.length;
-  const p=await Store.getPlan();if(p&&((Array.isArray(p.rotation)&&p.rotation.length&&p.rotation.every(validBlocks))||validBlocks(p.blocks)))PLAN=p;
+  const p=dropGone(await Store.getPlan());if(p&&((Array.isArray(p.rotation)&&p.rotation.length&&p.rotation.every(validBlocks))||validBlocks(p.blocks)))PLAN=p;
   if(ensurePlan()&&(p||Store.initDone))Store.setDoc("plan/current","plan",PLAN);
+  moveQueue();
   hanonInit();S.level.hanon=hanonPart(S.hanon.cur);
   syncUi();
   (await Store.list("stats")).filter(x=>x.date===today()).forEach(x=>{const o=Object.assign({},x);delete o.id;Stats.day[x.id]=o});
