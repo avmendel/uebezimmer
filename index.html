@@ -321,6 +321,7 @@ tr.grp td{font-weight:600;padding-top:10px;color:var(--accent)}
     <div class="row" style="justify-content:space-between">
       <span class="xpline"><span>Heute <b id="rXp">0</b> XP</span><span id="rNext"></span></span>
       <div class="row">
+        <button class="btn" id="rNoPiano" type="button" hidden>Gerade kein Klavier</button>
         <button class="btn" id="rSkip" type="button">Überspringen</button>
         <button class="btn primary" id="rPause" type="button">Unterbrechen</button>
       </div>
@@ -365,6 +366,7 @@ tr.grp td{font-weight:600;padding-top:10px;color:var(--accent)}
       <ol class="plan" id="planList"></ol>
       <div class="row">
         <button class="btn primary big" id="startBtn" type="button">Übung starten</button>
+        <button class="btn" id="earBtn" type="button" hidden>Gerade kein Klavier</button>
         <span class="muted small" id="startHint"></span>
       </div>
     </div>
@@ -4971,14 +4973,16 @@ function planQueue(){return planRotation().flatMap(day=>{const sum=day.reduce((a
 function lastOpenBlocks(){const prev=DAYS.filter(d=>d.date<today()&&Array.isArray(d.blocks)).sort((a,b)=>b.date.localeCompare(a.date))[0];if(!prev)return [];
   /* Nur Bausteine übernehmen, die im aktuellen Plan noch vorkommen: Pausiertes (z. B. Song-Trainer) wandert sonst Tag für Tag als Erstes mit */
   const inPlan=new Set(planQueue().map(b=>b.type));
-  const open=prev.blocks.filter(b=>!b.repair&&b.type!=="ap"&&inPlan.has(b.type)&&TYPE_PANEL(b.type)&&b.leftMs>=60000&&(!b.done||b.skipped));
+  const open=prev.blocks.filter(b=>!b.repair&&!b.extra&&b.type!=="ap"&&inPlan.has(b.type)&&TYPE_PANEL(b.type)&&b.leftMs>=60000&&(!b.done||b.skipped));
   return open.sort((x,y)=>(x.skipped?1:0)-(y.skipped?1:0)).map(b=>Object.assign({},b,{text:"Übrig vom "+prev.date.split("-").reverse().slice(0,2).join(".")+". "+(b.text||"").replace(/^Übrig vom [^.]*\.[^.]*\. /,""),min:Math.ceil(b.leftMs/60000)}))}
+/* Vorgezogene Hörübungen vom letzten Übetag: um so viel mehr Klavier darf heute nachgeholt werden */
+function lastExtraMin(){const prev=DAYS.filter(d=>d.date<today()&&Array.isArray(d.blocks)).sort((a,b)=>b.date.localeCompare(a.date))[0];return prev?Math.round(practicedMs({blocks:prev.blocks.filter(b=>b.extra)})/60000):0}
 /* Tagesplan: erst Übriggebliebenes vom letzten Übetag (höchstens die Hälfte), dann weiter in der Plan-Schleife an der Stelle, wo zuletzt aufgehört wurde */
 function todayBlocks(total,advance){
   let t=total;const out=[];if(S.apOn){out.push(Object.assign(blk("ap",0),{min:2}));t-=2}
   const base=t,key=(PLAN.title||"")+"|"+planQueue().map(b=>b.type).join(",");let pos=S.qKey===key?(S.qPos||0):0;if(advance&&S.qKey===key&&S.qDate===today()&&S.qStart!==undefined)pos=S.qStart;const start=pos;
   const Q=planQueue();pos=pos%Q.length;
-  let carryMax=Math.floor(base/2);
+  let carryMax=Math.min(base,Math.floor(base/2)+lastExtraMin());
   for(const c of lastOpenBlocks()){if(carryMax<2||t<2)break;const m=Math.min(c.min,carryMax,t);if(m<2)continue;out.push(Object.assign({},c,{min:m}));carryMax-=m;t-=m}
   let g=0;while(t>=2&&g++<Q.length*2){const b=Q[pos];pos=(pos+1)%Q.length;const m=Math.min(t,Math.max(2,Math.round(b.w*base)));out.push(Object.assign({},b,{min:m}));t-=m}
   if(t>0&&out.length)out[out.length-1].min+=t;
@@ -4997,7 +5001,18 @@ let dayTimer=null;
 function persistDay(now){persistLocal();clearTimeout(dayTimer);const go=()=>{if(!DAY)return;const copy=JSON.parse(JSON.stringify(DAY));const i=DAYS.findIndex(x=>x.date===copy.date);if(i>=0)DAYS[i]=copy;else DAYS.push(copy);return Store.put("days",copy.date,copy)};if(now)return go();dayTimer=setTimeout(go,1500)}
 function dlog(kind){if(!DAY)return;DAY.log=DAY.log||[];DAY.log.push({at:new Date().toISOString(),kind,block:DAY.i,device:hasPiano?"klavier":"ohne-klavier"});if(DAY.log.length>200)DAY.log.shift()}
 async function freshDay(){const lsDay=LS.get("day",null),dbDay=Store.db?await Store.getDoc("days/"+today()):null;const c=[DAY,dbDay,lsDay].filter(x=>x&&x.date===today()&&Array.isArray(x.blocks));c.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));DAY=c[0]||null}
-const nextIdx=d=>d.blocks.findIndex(b=>!b.done&&(hasPiano||PHONE_TYPES.includes(b.type)));
+/* noPiano: „Gerade kein Klavier“ gedrückt, obwohl eines verbunden ist. Gilt bis zum nächsten normalen Start */
+let noPiano=false;const canPiano=()=>hasPiano&&!noPiano;
+const nextIdx=d=>d.blocks.findIndex(b=>!b.done&&(canPiano()||PHONE_TYPES.includes(b.type)));
+/* Ohne Klavier und keine Hörübung mehr offen: die nächste aus der Plan-Schleife vorziehen, zuerst was heute am seltensten dran war. Klavierübungen bleiben offen */
+function addEarBlock(d){const Q=planQueue(),n=Q.length,p=(S.qPos||0)%n,seen=new Set(),c=[];
+  for(let i=0;i<n;i++){const b=Q[(p+i)%n];if(b.type!=="ap"&&EAR_IDS.includes(b.type)&&!seen.has(b.type)){seen.add(b.type);c.push(b)}}
+  if(!c.length)["dofind","ear","chords","bass"].forEach(t=>c.push(Object.assign(blk(t,.2),{w:.2})));
+  const cnt=t=>d.blocks.filter(b=>b.type===t).length,last=d.blocks.filter(b=>b.done).pop(),pool=c.length>1&&last?c.filter(b=>b.type!==last.type):c;
+  const b=pool.reduce((a,x)=>cnt(x.type)<cnt(a.type)?x:a),ms=Math.max(2,Math.round(b.w*d.totalMin))*60000;
+  d.blocks.push({type:b.type,title:b.title,text:b.text||"",bpm:null,metronome:null,ms,leftMs:ms,attempts:0,correct:0,timeSum:0,timeN:0,levelStart:S.level[b.type]||null,levelEnd:S.level[b.type]||null,recordingIds:[],done:false,skipped:false,repair:false,extra:true})}
+/* Wieder am Klavier: angefangene Zusatz-Hörübungen abschließen, unberührte streichen */
+function closeExtras(d){d.blocks=d.blocks.filter(b=>!b.extra||b.done||b.leftMs<b.ms-5000);d.blocks.forEach(b=>{if(b.extra)b.done=true})}
 const inPause=ds=>(S.pauses||[]).some(p=>ds>=p.from&&ds<=p.to);
 function qualifiedDates(){const s=new Set(DAYS.filter(d=>d.qualified||d.finished||practicedMs(d)>=qualMs()).map(d=>d.date));if(DAY&&DAY.qualified)s.add(DAY.date);return s}
 function refundFreezes(){const q=qualifiedDates(),back=(S.frozen||[]).filter(d=>q.has(d));if(!back.length)return;S.frozen=S.frozen.filter(d=>!q.has(d));S.freezes=Math.min(2,(S.freezes||0)+back.length);saveSettings()}
@@ -5024,21 +5039,24 @@ function burst(n){if(window.matchMedia&&matchMedia("(prefers-reduced-motion: red
 
 /* ---------- Geführte Einheit ---------- */
 const Runner={on:false,last:0,tick:null,lock:null,seg:null,switching:false,starting:false,saveCount:0,
-  async begin(){try{ac()}catch(e){}try{await Promise.race([freshDay(),new Promise(r=>setTimeout(r,3000))])}catch(e){}if(!curDay()){DAY=newDay();persistDay(true)}if(DAY.blocks.every(b=>b.done))return;
+  async begin(without){noPiano=without===true;try{ac()}catch(e){}try{await Promise.race([freshDay(),new Promise(r=>setTimeout(r,3000))])}catch(e){}if(!curDay()){DAY=newDay();persistDay(true)}if(canPiano())closeExtras(DAY);if(DAY.blocks.every(b=>b.done)){renderHome();return}
+    this.earMore=practicedMs(DAY)>=DAY.totalMin*60000;
     this.on=true;try{if(navigator.wakeLock)navigator.wakeLock.request("screen").then(l=>{this.lock=l}).catch(()=>{})}catch(e){this.lock=null}
     $("#runner").hidden=false;$("#tabs").hidden=true;const resumed=practicedMs(DAY)>0;dlog(resumed?"weiter":"start");
     say(resumed?"Weiter geht's.":"Los geht's. "+DAY.totalMin+" Minuten.");
     this.last=performance.now();clearInterval(this.tick);this.tick=setInterval(()=>this.step(),250);updateXp();this.enter(1200)},
   steps(){$("#rSteps").innerHTML=DAY.blocks.map((b,i)=>"<span class=\""+(b.done?"done":i===DAY.i?"cur":"")+"\"></span>").join("")},
-  enter(delay){const k=nextIdx(DAY);
-    if(k<0){if(DAY.blocks.every(b=>b.done))return this.finish();return this.interrupt("Die Hörübungen für heute sind erledigt. Der Rest geht am Klavier.")}
+  enter(delay){let k=nextIdx(DAY);
+    if(k<0){if(DAY.blocks.every(b=>b.done))return this.finish();
+      if(practicedMs(DAY)>=DAY.totalMin*60000-5000&&!this.earMore)return this.interrupt(DAY.totalMin+" Minuten geschafft. Die Klavierübungen warten, bis du wieder am Klavier bist.");
+      this.earMore=false;addEarBlock(DAY);k=DAY.blocks.length-1}
     DAY.i=k;const b=DAY.blocks[k],panel=TYPE_PANEL(b.type);lastInput=performance.now();
     this.seg={b,snap:SK[b.type]?Stats.snap(b.type):null};
     if(b.type==="hanon"){const H=hanonInit();Hanon.which=null;H.rev=(H.rev||0)+1;if(H.rev%3===0&&Hanon.review())Hanon.which=Hanon.review()}
     if(panel==="drill")Host.open(b.type,false);else{Host.close();showPanel(panel);if(panel==="listen")Listen.show(b);if(panel==="song"){Song.show();if(b.type==="licks")setTimeout(()=>{const c=$("#lkCard");if(c)c.scrollIntoView({behavior:"smooth",block:"start"})},400)}}
     if(panel==="drill")$("#dFoot").hidden=true;if(panel==="rep")Rep.begin();if(panel==="vocab")Vocab.auto();
-    chime();$("#rIdx").textContent="Übung "+(k+1)+" von "+DAY.blocks.length;$("#rTitle").textContent=b.title;$("#rText").textContent=(b.type==="vocab"&&Vocab.nextText())||(b.type==="real"&&HR.nextText())||(b.type==="song"&&Trainer.nextText())||(b.type==="licks"&&Licks.nextText())||b.text||"";
-    const nx=DAY.blocks.slice(k+1).find(x=>!x.done);$("#rNext").textContent=nx?"Danach: "+nx.title:"Danach: fertig";
+    chime();$("#rIdx").textContent=b.extra?"Hörübung ohne Klavier":"Übung "+(k+1)+" von "+DAY.blocks.filter(x=>!x.extra).length;$("#rNoPiano").hidden=PHONE_TYPES.includes(b.type);$("#rTitle").textContent=b.title;$("#rText").textContent=(b.type==="vocab"&&Vocab.nextText())||(b.type==="real"&&HR.nextText())||(b.type==="song"&&Trainer.nextText())||(b.type==="licks"&&Licks.nextText())||b.text||"";
+    const op=DAY.blocks.filter(x=>!x.done&&x!==b),nx=op.find(x=>canPiano()||PHONE_TYPES.includes(x.type));$("#rNext").textContent=nx?"Danach: "+nx.title:op.length?"Danach: weitere Hörübung":"Danach: fertig";
     $("#rClock").textContent=fmt(b.leftMs);$("#rBar").style.width=Math.min(100,100*(1-b.leftMs/b.ms))+"%";this.steps();
     const m=Math.max(1,Math.round(b.leftMs/60000));say(b.title+". "+(b.leftMs<b.ms-5000?"Noch ":"")+m+(m===1?" Minute.":" Minuten."));
     this.starting=true;
@@ -5062,6 +5080,8 @@ const Runner={on:false,last:0,tick:null,lock:null,seg:null,switching:false,start
   async advance(skip){if(this.switching||!this.on)return;this.switching=true;
     try{const b=this.seg&&this.seg.b;await this.closeSeg();if(b){b.done=true;b.skipped=!!skip&&b.leftMs>0;b.leftMs=Math.max(0,b.leftMs);if(b.skipped)dlog("uebersprungen");else bonus(5)}
       checkGoal();await persistDay(true);FS.write();if(this.on)this.enter()}finally{this.switching=false}},
+  /* „Gerade kein Klavier“ mitten in einer Klavierübung: sie bleibt mit Restzeit offen, weiter mit Hören */
+  async toEar(){if(this.switching||!this.on)return;this.switching=true;try{noPiano=true;await this.closeSeg();dlog("kein-klavier");await persistDay(true);if(this.on)this.enter()}finally{this.switching=false}},
   async interrupt(msg){if(!this.on)return;this.on=false;clearInterval(this.tick);await this.closeSeg();
     const m=typeof msg==="string"?msg:"Unterbrochen. Du machst später an dieser Stelle weiter.";say(m);toast(m);
     dlog(typeof msg!=="string"?"unterbrochen":/Eingabe/.test(m)?"leerlauf":/weg/.test(m)?"weg":"nur-klavier-offen");await persistDay(true);
@@ -5091,7 +5111,7 @@ function renderHome(){
   if(d&&d.blocks.some(b=>GONE.includes(b.type)&&!b.done)){d.blocks=d.blocks.filter(b=>!(GONE.includes(b.type)&&!b.done));persistDay(true)}
   Rep.home();
   if(d&&!S.apOn){const ap=d.blocks.filter(b=>b.type==="ap"&&!b.done);if(ap.length){d.blocks=d.blocks.filter(b=>!(b.type==="ap"&&!b.done));persistDay(true)}}
-  if(d)rows=d.blocks.filter(b=>S.apOn||b.type!=="ap").map((b,i)=>({t:b.title,x:b.text,min:b.done?(b.skipped?"–":"✓"):(b.leftMs<b.ms-5000?fmt(b.leftMs):Math.round(b.ms/60000)+" min"),cls:b.done?"done":b===d.blocks[nextIdx(d)]&&practicedMs(d)>0?"cur":"",type:b.type,done:b.done,ms:b.done?0:Math.max(0,b.leftMs)}));
+  if(d)rows=d.blocks.filter(b=>(S.apOn||b.type!=="ap")&&!(hasPiano&&b.extra&&!b.done)).map((b,i)=>({t:b.title,x:b.text,min:b.done?(b.skipped?"–":"✓"):(b.leftMs<b.ms-5000?fmt(b.leftMs):Math.round(b.ms/60000)+" min"),cls:b.done?"done":b===d.blocks[nextIdx(d)]&&practicedMs(d)>0?"cur":"",type:b.type,done:b.done,ms:b.done?0:Math.max(0,b.leftMs)}));
   else rows=todayBlocks(S.dur).map(b=>({t:b.title,x:b.text,min:b.min+" min",cls:"",type:b.type,done:false,ms:b.min*60000}));
   const ONLYEAR=!LOCAL&&!hasPiano,pianoRows=rows.filter(r=>!r.done&&!PHONE_TYPES.includes(r.type));
   if(ONLYEAR)rows=rows.filter(r=>r.done||PHONE_TYPES.includes(r.type));
@@ -5108,13 +5128,13 @@ function renderHome(){
   $("#voiceTgl").checked=S.voice;$("#apTgl").checked=S.apOn;
   const rb=$("#repairBox");rb.hidden=!repairDate||!!(d&&d.blocks.some(b=>b.repair));if(repairDate)$("#repairText").textContent="Am "+repairDate.split("-").reverse().join(".")+" fehlt ein Übetag. Mit 5 Minuten extra heute reparierst du die Serie.";
   $("#pauseList").textContent=(S.pauses||[]).length?"Eingetragen: "+S.pauses.map(p=>p.from.split("-").reverse().join(".")+"–"+p.to.split("-").reverse().join(".")).join(", "):"";
-  const sb=$("#startBtn"),src=d||{blocks:rows.map(r=>({type:r.type,done:false}))},k=nextIdx(src),openPiano=src.blocks.some(b=>!b.done&&!PHONE_TYPES.includes(b.type));sb.disabled=false;
+  const sb=$("#startBtn"),src=d||{blocks:rows.map(r=>({type:r.type,done:false}))},k=src.blocks.findIndex(b=>!b.done&&(hasPiano||PHONE_TYPES.includes(b.type))),openPiano=src.blocks.some(b=>!b.done&&!PHONE_TYPES.includes(b.type));sb.disabled=false;$("#earBtn").hidden=!(hasPiano&&openPiano);
   if(d&&d.blocks.every(b=>b.done)){sb.textContent="Für heute erledigt";sb.disabled=true}
-  else if(k<0&&openPiano){sb.textContent="Rest nur am Klavier";sb.disabled=true}
+  else if(k<0&&openPiano)sb.textContent="Gerade kein Klavier: Hörübungen"
   else if(!hasPiano)sb.textContent="Hörübungen starten";
   else if(d&&done>0)sb.textContent="Weitermachen: "+src.blocks[k].title;
   else sb.textContent="Übung starten";
-  $("#startHint").textContent=hasPiano?"Klavier ist verbunden.":(navigator.requestMIDIAccess?"Am Mac: erst das Klavier verbinden. Ohne Klavier laufen nur die Hörübungen.":"Ohne Klavier laufen nur die Hörübungen. Die Klavierübungen bleiben offen.");
+  $("#startHint").textContent=!hasPiano&&openPiano&&k<0?"Heute sind nur noch Klavierübungen offen. Sie warten, bis du wieder am Klavier bist.":hasPiano?"Klavier ist verbunden.":(navigator.requestMIDIAccess?"Am Mac: erst das Klavier verbinden. Ohne Klavier laufen nur die Hörübungen.":"Ohne Klavier laufen nur die Hörübungen. Die Klavierübungen bleiben offen.");
 }
 function renderPath(){
   const card=id=>{const s=SK[id],L=lvl(id),max=s.levels.length,h=(S.hist[id]||[]).slice(-8).reduce((a,b)=>a+b,0);
@@ -5191,7 +5211,7 @@ $("#pauseAdd").onclick=()=>{const f=$("#pauseFrom").value,t=$("#pauseTo").value;
 $("#repairBtn").onclick=()=>{if(!repairDate)return;if(!curDay())DAY=newDay();const b=blk(hasPiano?"ear":"dohold",0);
   DAY.blocks.push({type:b.type,title:"Reparatur: "+b.title,text:b.text,bpm:null,metronome:null,ms:300000,leftMs:300000,attempts:0,correct:0,timeSum:0,timeN:0,levelStart:lvl(b.type),levelEnd:lvl(b.type),recordingIds:[],done:false,skipped:false,repair:true});
   DAY.finished=false;persistDay(true);renderHome();toast("5 Minuten Reparatur an den Plan angehängt")};
-$("#startBtn").onclick=()=>Runner.begin();
+$("#startBtn").onclick=()=>Runner.begin();$("#earBtn").onclick=()=>Runner.begin(true);
 
 /* ---------- Abgleich Übezimmer <-> Mac-Datei ---------- */
 const PIANO_SET=["blind","voice","tech","echo","rec","free"];
@@ -5290,7 +5310,7 @@ const FS={h:null,
 };
 if(LOCAL){FS.load();$("#macFolder").onclick=()=>FS.pick()}
 document.addEventListener("paste",e=>{if(e.target&&e.target.closest&&e.target.closest("input,textarea"))return;const t=(e.clipboardData&&e.clipboardData.getData("text"))||"";if(!/uebezimmer-(sync|state)/.test(t))return;e.preventDefault();$("#macPaste").value=t;macApply(true);toast("Wird übernommen …")});
-$("#rPause").onclick=async()=>{await Runner.interrupt();FS.write();autoCopy()};$("#rSkip").onclick=()=>Runner.advance(true);
+$("#rPause").onclick=async()=>{await Runner.interrupt();FS.write();autoCopy()};$("#rSkip").onclick=()=>Runner.advance(true);$("#rNoPiano").onclick=()=>Runner.toEar();
 $("#doneBack").onclick=()=>{showPanel("home");FS.write();autoCopy()};
 $("#recBtn").onclick=()=>{if(Rec.on)Rec.stop(true);else{$("#recTask").textContent=$("#recLabel").value||"Freies Spiel";Rec.start({bpm:+$("#recBpm").value,metro:$("#recMetro").checked,label:$("#recLabel").value})}};
 
