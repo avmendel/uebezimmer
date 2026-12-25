@@ -7,7 +7,7 @@ Die Übungsdaten liegen nicht hier, sondern im privaten Repository `uebezimmer-d
 Zusätzliche Felder in den Tagesdaten (optional, ältere Dateien haben sie nicht):
 
 - `days/<Datum>.json` → `feel`: `diff` (1 zu leicht, 2 passt, 3 zu schwer), `joy` (1 wenig, 2 mittel, 3 viel), `at`, `min` (geübte Minuten bei der Antwort)
-- `stats/<Datum>_chords.json` → `pairs`: Zähler je Antwort als `gespielt>getippt`, z. B. `"dom7>m7": 2`. Richtige Antworten zählen mit (`"m7>m7"`).
+- `stats/<Datum>_chords.json` → `pairs`: Zähler je Übungsstufe und Antwort als `gespielt>getippt`, z. B. `{"4": {"dom7>m7": 2, "m7>m7": 5}}`. Richtige Antworten zählen mit. Welche Akkorde je Stufe zur Wahl stehen: `CH_LV` in `index.html`.
 
 Notensatz: [abcjs](https://github.com/paulrosen/abcjs) (MIT). QR-Code: qrcode-generator von Kazuhiko Arase (MIT).
 
