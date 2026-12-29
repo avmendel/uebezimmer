@@ -3050,12 +3050,13 @@ const Store={db:true,M:{},meta:{head:null,tree:null},busy:null,again:false,timer
 
 /* ---------- Statistik, XP, Stufen ---------- */
 const Stats={day:{},timers:{},
-  get(d){const id=today()+"_"+d;if(!this.day[id])this.day[id]={date:today(),drill:d,attempts:0,correct:0,timeSum:0,timeN:0,xp:0,level:lvl(d)};return this.day[id]},
+  /* LK: Bass hören zählt seit dem Umbau in einer eigenen Datei (…_bass2), die alte Tagesdatei (…_bass) bleibt, wie sie ist */
+  get(d){const id=today()+"_"+LK(d);if(!this.day[id]){this.day[id]={date:today(),drill:LK(d),attempts:0,correct:0,timeSum:0,timeN:0,xp:0,level:lvl(d)};if(d==="bass")this.day[id].v=2}return this.day[id]},
   add(d,ok,ms){const s=this.get(d);s.attempts++;if(ok)s.correct++;if(ms>0&&ms<60000){s.timeSum+=ms;s.timeN++}
-    const xp=ok?10:2;s.xp=(s.xp||0)+xp;S.xp+=xp;s.level=lvl(d);if(d==="bass")s.v=2;this.save(d);saveSettings();updateXp();checkGoal()},
+    const xp=ok?10:2;s.xp=(s.xp||0)+xp;S.xp+=xp;s.level=lvl(d);this.save(d);saveSettings();updateXp();checkGoal()},
   /* Antwortpaare "gespielt>getippt" je Stufe zählen, auch richtige: die Stufe bestimmt, wie viele Akkorde zur Wahl standen */
   pair(d,L,was,said){const s=this.get(d),k=was+">"+said,p=Object.assign({},s.pairs),o=Object.assign({},p[L]);o[k]=(o[k]||0)+1;p[L]=o;s.pairs=p},
-  save(d){const id=today()+"_"+d;clearTimeout(this.timers[id]);this.timers[id]=setTimeout(()=>{const o=Object.assign({},this.day[id]);delete o.id;Store.put("stats",id,o)},2500)},
+  save(d){const id=today()+"_"+LK(d);clearTimeout(this.timers[id]);this.timers[id]=setTimeout(()=>{const o=Object.assign({},this.day[id]);delete o.id;Store.put("stats",id,o)},2500)},
   snap(d){const s=this.get(d);return {a:s.attempts,c:s.correct,ts:s.timeSum,tn:s.timeN}},
   xpToday(){return Object.values(this.day).filter(s=>s.date===today()).reduce((a,s)=>a+(s.xp||0),0)+(DAY&&DAY.date===today()?(DAY.bonusXp||0):0)}
 };
@@ -5172,7 +5173,7 @@ function progress(days,stats){const now=today(),weeks=[];let w=wkStart(now);for(
   const per=(drill,fn)=>weeks.map((w,i)=>{const st=stats.filter(x=>x.drill===drill&&x.date&&idx(x.date)===i);if(!st.length)return null;return fn(st)});
   const avgT=st=>{const n=st.reduce((a,x)=>a+(x.timeN||0),0);return n?st.reduce((a,x)=>a+(x.timeSum||0),0)/n/1000:null};
   const acc=st=>{const a=st.reduce((q,x)=>q+(x.attempts||0),0);return a?100*st.reduce((q,x)=>q+(x.correct||0),0)/a:null};
-  return {weeks,mins,dd:dd.map(x=>x.size),dofind:per("dofind",avgT),names:per("names",avgT),ear:per("ear",acc),bass:per("bass",avgT)}}
+  return {weeks,mins,dd:dd.map(x=>x.size),dofind:per("dofind",avgT),names:per("names",avgT),ear:per("ear",acc),bass:per(stats.some(x=>x.drill==="bass2")?"bass2":"bass",avgT)}}
 function spark(vals,fmtv,lower){const v=vals.map(x=>x==null?null:+x),mx=Math.max(1e-6,...v.filter(x=>x!=null));
   const last=[...v].reverse().find(x=>x!=null),prev=v.filter(x=>x!=null).slice(-2)[0];let tr="";if(last!=null&&prev!=null&&v.filter(x=>x!=null).length>1){const better=lower?last<prev:last>prev;tr=last===prev?" · gleich":better?" · besser als letzte Woche":" · schlechter als letzte Woche"}
   return {html:'<div class="spark">'+v.map((x,i)=>'<i class="'+(i===v.length-1?"cur":"")+'" style="height:'+(x==null?0:Math.max(4,100*x/mx))+'%" title="'+(x==null?"–":fmtv(x))+'"></i>').join("")+'</div>',last:last==null?"–":fmtv(last),tr}}
@@ -5269,8 +5270,8 @@ $("#macApply").onclick=()=>macApply(true);
 function applyState(p){
   const st=p.settings||{};if(Array.isArray(p.days)){p.days.forEach(d=>{if(d&&d.date&&d.date!==today()){Store.put("days",d.date,d);const i=DAYS.findIndex(x=>x.date===d.date);if(i>=0)DAYS[i]=d;else DAYS.push(d)}})}
   const bs=S.level.bass2,bh=S.hist.bass2;S.trainer=mergeTrainer(S.trainer,st.trainer);["level","hist","apClasses","apHist","techBpm","best","keyMode","voice","apOn","dur","lesson","songView","xp","freezes","qualCount","frozen","repaired","pauses"].forEach(k=>{if(st[k]!==undefined)S[k]=JSON.parse(JSON.stringify(st[k]))});
-  /* Ältere Stände kennen die neuen Bass-Stufen nicht: den eigenen Wert behalten */
-  if(bs&&!S.level.bass2){S.level.bass2=bs;if(bh)S.hist.bass2=bh}
+  /* Ältere Stände kennen die neuen Bass-Stufen nicht: Stufe und Verlauf unabhängig voneinander behalten. Auf Stufe 1 gibt es oft nur den Verlauf */
+  if(bs!==undefined&&S.level.bass2===undefined)S.level.bass2=bs;if(bh!==undefined&&S.hist.bass2===undefined)S.hist.bass2=bh;
   S.xpBase=S.xp;if(p.plan){PLAN=dropGone(p.plan);if(LOCAL)LS.set("plan",p.plan)}
   if(p.day&&p.day.date===today()){DAY=JSON.parse(JSON.stringify(p.day));DAY.updatedAt=Date.now();persistLocal()}
   saveSettings();renderHome();macSay("Stand übernommen. Offene Klavierblöcke: "+(DAY?DAY.blocks.filter(b=>!b.done&&PIANO_SET.includes(b.type)).length:0));toast("Stand übernommen")}
