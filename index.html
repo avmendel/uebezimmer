@@ -3050,25 +3050,28 @@ const Store={db:true,M:{},meta:{head:null,tree:null},busy:null,again:false,timer
 
 /* ---------- Statistik, XP, Stufen ---------- */
 const Stats={day:{},timers:{},
-  get(d){const id=today()+"_"+d;if(!this.day[id])this.day[id]={date:today(),drill:d,attempts:0,correct:0,timeSum:0,timeN:0,xp:0,level:S.level[d]||1};return this.day[id]},
+  /* LK: Bass hören zählt seit dem Umbau in einer eigenen Datei (…_bass2), die alte Tagesdatei (…_bass) bleibt, wie sie ist */
+  get(d){const id=today()+"_"+LK(d);if(!this.day[id]){this.day[id]={date:today(),drill:LK(d),attempts:0,correct:0,timeSum:0,timeN:0,xp:0,level:lvl(d)};if(d==="bass")this.day[id].v=2}return this.day[id]},
   add(d,ok,ms){const s=this.get(d);s.attempts++;if(ok)s.correct++;if(ms>0&&ms<60000){s.timeSum+=ms;s.timeN++}
-    const xp=ok?10:2;s.xp=(s.xp||0)+xp;S.xp+=xp;s.level=S.level[d]||1;this.save(d);saveSettings();updateXp();checkGoal()},
+    const xp=ok?10:2;s.xp=(s.xp||0)+xp;S.xp+=xp;s.level=lvl(d);this.save(d);saveSettings();updateXp();checkGoal()},
   /* Antwortpaare "gespielt>getippt" je Stufe zählen, auch richtige: die Stufe bestimmt, wie viele Akkorde zur Wahl standen */
   pair(d,L,was,said){const s=this.get(d),k=was+">"+said,p=Object.assign({},s.pairs),o=Object.assign({},p[L]);o[k]=(o[k]||0)+1;p[L]=o;s.pairs=p},
-  save(d){const id=today()+"_"+d;clearTimeout(this.timers[id]);this.timers[id]=setTimeout(()=>{const o=Object.assign({},this.day[id]);delete o.id;Store.put("stats",id,o)},2500)},
+  save(d){const id=today()+"_"+LK(d);clearTimeout(this.timers[id]);this.timers[id]=setTimeout(()=>{const o=Object.assign({},this.day[id]);delete o.id;Store.put("stats",id,o)},2500)},
   snap(d){const s=this.get(d);return {a:s.attempts,c:s.correct,ts:s.timeSum,tn:s.timeN}},
   xpToday(){return Object.values(this.day).filter(s=>s.date===today()).reduce((a,s)=>a+(s.xp||0),0)+(DAY&&DAY.date===today()?(DAY.bonusXp||0):0)}
 };
-function lvl(id){return S.level[id]||1}
+/* Bass hören hat seit dem Umbau auf neun Stufen einen eigenen Speicherplatz (bass2). Der alte Wert (bass, vier Stufen) bleibt unangetastet: So muss beim Start nichts umgeschrieben werden, was im Abgleich einen neueren Stand überschreiben könnte, und Geräte mit alter App-Fassung und alte Importe stören nicht */
+const LK=id=>id==="bass"?"bass2":id;
+function lvl(id){return S.level[LK(id)]||1}
 function adapt(id,ok){
-  const max=SK[id].levels.length,h=S.hist[id]||(S.hist[id]=[]);h.push(ok?1:0);if(h.length>10)h.shift();
+  const K=LK(id),max=SK[id].levels.length,h=S.hist[K]||(S.hist[K]=[]);h.push(ok?1:0);if(h.length>10)h.shift();
   const last=n=>h.slice(-n).reduce((a,b)=>a+b,0);let msg=null,up=false;
-  const need=id==="names"?[10,10]:[8,7];if(h.length>=need[0]&&last(need[0])>=need[1]&&lvl(id)<max){S.level[id]=lvl(id)+1;S.hist[id]=[];msg="Neue Stufe: "+SK[id].levels[lvl(id)-1];up=true;bonus(25)}
-  else if(h.length>=5&&last(5)<=1&&lvl(id)>1){S.level[id]=lvl(id)-1;S.hist[id]=[];msg="Eine Stufe zurück, zum Festigen"}
+  const need=id==="names"?[10,10]:[8,7];if(h.length>=need[0]&&last(need[0])>=need[1]&&lvl(id)<max){S.level[K]=lvl(id)+1;S.hist[K]=[];msg="Neue Stufe: "+SK[id].levels[lvl(id)-1];up=true;bonus(25)}
+  else if(h.length>=5&&last(5)<=1&&lvl(id)>1){S.level[K]=lvl(id)-1;S.hist[K]=[];msg="Eine Stufe zurück, zum Festigen"}
   if(msg){toast(msg);say(msg);if(up)burst(40)}
   saveSettings();Host.head();return !!msg;
 }
-function drawHist(id,el){const h=S.hist[id]||[];let html="";for(let i=0;i<10;i++){const v=h[i];html+="<i class=\""+(v===1?"y":v===0?"n":"")+"\"></i>"}el.innerHTML=html}
+function drawHist(id,el){const h=S.hist[LK(id)]||[];let html="";for(let i=0;i<10;i++){const v=h[i];html+="<i class=\""+(v===1?"y":v===0?"n":"")+"\"></i>"}el.innerHTML=html}
 function bonus(x){S.xp+=x;if(DAY&&DAY.date===today()){DAY.bonusXp=(DAY.bonusXp||0)+x;persistLocal()}updateXp();saveSettings()}
 
 /* ---------- Klang ---------- */
@@ -3323,19 +3326,22 @@ const DoHold={st:null,auto:false,timer:null,
 };
 
 /* ---------- Bass hören ---------- */
-const BASS_LV=[["I","IV","V"],["I","IV","V","vi"],["I","ii","IV","V","vi"],["I","ii","iii","IV","V","vi","♭VII"]];
-const BASS_D=["I, IV, V","I, IV, V, vi","dazu ii","alle Stufen, dazu ♭VII"];
+/* p = mögliche Stufen, n = Akkorde nach der Kadenz, I = der erste ist immer do. Erst eine Stufe sicher hören, dann längere Folgen */
+const BASS_LV=[{p:["I","IV","V"],n:1},{p:["I","IV","V","vi"],n:1},{p:["I","ii","IV","V","vi"],n:1},
+  {p:["I","ii","IV","V","vi"],n:2,I:true},{p:["I","ii","IV","V","vi"],n:2},
+  {p:["I","IV","V"],n:4,I:true},{p:["I","IV","V","vi"],n:4,I:true},{p:["I","ii","IV","V","vi"],n:4},{p:["I","ii","iii","IV","V","vi","♭VII"],n:4}];
+const BASS_D=["ein Akkord: do, fa, so","ein Akkord, dazu la","ein Akkord, dazu re","zwei Akkorde, der erste ist do","zwei Akkorde, beliebig","vier Akkorde: I, IV, V","vier Akkorde, dazu vi","vier Akkorde, dazu ii","vier Akkorde, alle Stufen, dazu ♭VII"];
 const Bass={st:null,auto:false,timer:null,
   mount(el){el.innerHTML=`<div class="stage"><div class="keyname" id="bHead">Bassstufen</div>
-    <p class="muted small">Hör auf die tiefste Stimme. Denk die Silbe, tipp die Stufe oder spiel den Basston am Klavier.</p>
+    <p class="muted small">Erst die Kadenz, dann hör auf den tiefsten Ton. Sing ihn, denk die Silbe, dann tipp die Stufe oder spiel den Basston am Klavier.</p>
     <div class="slots" id="bSlots"></div><div class="fb" id="bFb"></div><div class="answers" id="bPad"></div></div>
-    <div class="row"><button class="btn primary" id="bNew" type="button">Neue Folge</button><button class="btn" id="bAgain" type="button">Nochmal</button><button class="btn" id="bCad" type="button">Kadenz</button><button class="btn" id="bUndo" type="button">Zurück</button></div>`;
+    <div class="row"><button class="btn primary" id="bNew" type="button">Neue Aufgabe</button><button class="btn" id="bAgain" type="button">Nochmal</button><button class="btn" id="bCad" type="button">Kadenz</button><button class="btn" id="bUndo" type="button">Zurück</button></div>`;
     $("#bNew").onclick=()=>this.next();$("#bAgain").onclick=()=>{if(this.st)playSeq(this.ev())};$("#bCad").onclick=()=>{if(this.st)playSeq(cadenceEv(tonicOf(this.st.key),0))};$("#bUndo").onclick=()=>this.undo();this.pad();if(this.st)this.slots()},
-  pool(){return BASS_LV[lvl("bass")-1]},
+  lv(){return BASS_LV[lvl("bass")-1]||BASS_LV[0]},pool(){return this.lv().p},
   pad(){const el=$("#bPad");el.innerHTML=this.pool().map(r=>`<button class="ans" type="button" data-r="${r}">${r}<span class="k">${RSY[r]}</span></button>`).join("");
     el.querySelectorAll(".ans").forEach(b=>b.onclick=()=>{lastInput=performance.now();this.pick(b.dataset.r)})},
   ev(){return cadenceEv(tonicOf(this.st.key),0).map(e=>Object.assign(e,{v:40})).concat(compEv(this.st.key,this.st.seq,92,2.9,4))},
-  next(){clearTimeout(this.timer);stopAll();const P=this.pool(),key=Math.floor(Math.random()*12),seq=[lvl("bass")<=2?"I":rnd(P)];while(seq.length<4)seq.push(rnd(P.filter(x=>x!==seq[seq.length-1])));
+  next(){clearTimeout(this.timer);stopAll();const L=this.lv(),P=L.p,key=Math.floor(Math.random()*12),old=this.st&&this.st.seq[0],seq=[L.I?"I":rnd(L.n>1?P:P.filter(x=>x!==old||Math.random()<.3))];while(seq.length<L.n)seq.push(rnd(P.filter(x=>x!==seq[seq.length-1])));
     this.st={key,seq,inp:[],done:false,t0:0};this.pad();$("#bHead").textContent=PC[key]+"-Dur";$("#bFb").textContent="";$("#bFb").className="fb";this.slots();this.st.t0=performance.now()+playSeq(this.ev())},
   slots(){const s=this.st;$("#bSlots").innerHTML=s.seq.map((r,i)=>{const p=s.inp[i];let c="slot";if(s.done)c+=p===r?" ok":" no";else if(i===s.inp.length)c+=" cur";return `<div class="${c}"><span class="sy">${s.done?r:"·"}</span><span class="pl">${p||""}</span></div>`}).join("")},
   pick(r){const s=this.st;if(!s||s.done)return;s.inp.push(r);if(s.inp.length>=s.seq.length)this.eval();else this.slots()},
@@ -4100,7 +4106,7 @@ const Host={cur:null,id:null,
   close(){if(this.cur&&this.cur.stop)this.cur.stop();Metro.stop();stopAll();kbClear("hint");this.cur=null;this.id=null}
 };
 function setLevel(dir){const id=Host.id;if(!id)return;if(id==="hanon"){const H=hanonInit();H.cur=Math.min(60,Math.max(1,H.cur+dir));S.level.hanon=hanonPart(H.cur);Hanon.which=null;saveSettings();Hanon.stop();Host.head();Host.mountCur();return}if(id==="ap"){if(dir>0){const nx=AP_ORDER.find(x=>!S.apClasses.includes(x));if(nx!==undefined)S.apClasses.push(nx)}else if(S.apClasses.length>1)S.apClasses.pop();S.level.ap=S.apClasses.length}
-  else S.level[id]=Math.min(SK[id].levels.length,Math.max(1,lvl(id)+dir));S.hist[id]=[];saveSettings();if(Host.cur.stop)Host.cur.stop();Host.head();Host.mountCur()}
+  else S.level[LK(id)]=Math.min(SK[id].levels.length,Math.max(1,lvl(id)+dir));S.hist[LK(id)]=[];saveSettings();if(Host.cur.stop)Host.cur.stop();Host.head();Host.mountCur()}
 $("#dUp").onclick=()=>setLevel(1);$("#dDown").onclick=()=>setLevel(-1);
 $("#dBack").onclick=()=>{Host.close();showPanel("path")};
 
@@ -4998,7 +5004,7 @@ function todayBlocks(total,advance){
 let DAY=null,DAYS=[],repairDate=null;
 function curDay(){if(DAY&&DAY.date!==today())DAY=null;return DAY}
 function newDay(){return {date:today(),totalMin:S.dur,planTitle:PLAN.title||"",i:0,finished:false,qualified:false,bonusXp:0,updatedAt:Date.now(),log:[],
-  blocks:todayBlocks(S.dur,true).map(b=>({type:b.type,title:b.title,text:b.text||"",bpm:b.bpm||null,metronome:b.metronome===undefined?null:!!b.metronome,ms:b.min*60000,leftMs:b.min*60000,attempts:0,correct:0,timeSum:0,timeN:0,levelStart:S.level[b.type]||null,levelEnd:S.level[b.type]||null,recordingIds:[],done:false,skipped:false,repair:false}))}}
+  blocks:todayBlocks(S.dur,true).map(b=>({type:b.type,title:b.title,text:b.text||"",bpm:b.bpm||null,metronome:b.metronome===undefined?null:!!b.metronome,ms:b.min*60000,leftMs:b.min*60000,attempts:0,correct:0,timeSum:0,timeN:0,levelStart:S.level[LK(b.type)]||null,levelEnd:S.level[LK(b.type)]||null,recordingIds:[],done:false,skipped:false,repair:false}))}}
 const practicedMs=d=>(d.blocks||[]).reduce((a,b)=>a+Math.max(0,b.ms-Math.max(0,b.leftMs)),0);
 const goalMs=d=>Math.min(10*60000,(d?d.totalMin:S.dur)*60000),qualMs=()=>60000;
 function persistLocal(){if(DAY){DAY.updatedAt=Date.now();LS.set("day",DAY)}}
@@ -5015,7 +5021,7 @@ function addEarBlock(d){const Q=planQueue(),n=Q.length,p=(S.qPos||0)%n,seen=new 
   if(!c.length)["dofind","ear","chords","bass"].forEach(t=>c.push(Object.assign(blk(t,.2),{w:.2})));
   const cnt=t=>d.blocks.filter(b=>b.type===t).length,last=d.blocks.filter(b=>b.done).pop(),pool=c.length>1&&last?c.filter(b=>b.type!==last.type):c;
   const b=pool.reduce((a,x)=>cnt(x.type)<cnt(a.type)?x:a),ms=Math.max(2,Math.round(b.w*d.totalMin))*60000;
-  d.blocks.push({type:b.type,title:b.title,text:b.text||"",bpm:null,metronome:null,ms,leftMs:ms,attempts:0,correct:0,timeSum:0,timeN:0,levelStart:S.level[b.type]||null,levelEnd:S.level[b.type]||null,recordingIds:[],done:false,skipped:false,repair:false,extra:true})}
+  d.blocks.push({type:b.type,title:b.title,text:b.text||"",bpm:null,metronome:null,ms,leftMs:ms,attempts:0,correct:0,timeSum:0,timeN:0,levelStart:S.level[LK(b.type)]||null,levelEnd:S.level[LK(b.type)]||null,recordingIds:[],done:false,skipped:false,repair:false,extra:true})}
 /* Wieder am Klavier: angefangene Zusatz-Hörübungen abschließen, unberührte streichen */
 function closeExtras(d){d.blocks=d.blocks.filter(b=>!b.extra||b.done||b.leftMs<b.ms-5000);d.blocks.forEach(b=>{if(b.extra)b.done=true})}
 const inPause=ds=>(S.pauses||[]).some(p=>ds>=p.from&&ds<=p.to);
@@ -5073,7 +5079,7 @@ const Runner={on:false,last:0,tick:null,lock:null,seg:null,switching:false,start
     if(panel==="drill")Host.close();if(panel==="song"){Trainer.stop();Licks.stop();Song.stop()}if(panel==="player")HR.stop();if(panel==="vocab")Vocab.stop();if(panel==="rec"){const id=await Rec.stop(true);if(id)b.recordingIds.push(id)}
     if(s.snap){const x=Stats.snap(b.type);b.attempts+=x.a-s.snap.a;b.correct+=x.c-s.snap.c;b.timeSum+=x.ts-s.snap.ts;b.timeN+=x.tn-s.snap.tn}
     if(b.type==="rep"){b.attempts+=Rep.sessRated;b.correct+=Rep.sessClean}
-    b.levelEnd=S.level[b.type]||null},
+    b.levelEnd=S.level[LK(b.type)]||null},
   step(){const now=performance.now(),dt=now-this.last;this.last=now;if(!this.on||!this.seg||this.starting)return;
     const b=this.seg.b;b.leftMs-=dt;$("#rClock").textContent=fmt(b.leftMs);$("#rBar").style.width=Math.min(100,100*(1-b.leftMs/b.ms))+"%";
     if(++this.saveCount%20===0){persistLocal();checkGoal()}if(this.saveCount%240===0)persistDay(false);
@@ -5152,7 +5158,7 @@ function renderHome(){
   $("#startHint").textContent=!hasPiano&&openPiano&&k<0?"Heute sind nur noch Klavierübungen offen. Sie warten, bis du wieder am Klavier bist.":hasPiano?"Klavier ist verbunden.":(navigator.requestMIDIAccess?"Am Mac: erst das Klavier verbinden. Ohne Klavier laufen nur die Hörübungen.":"Ohne Klavier laufen nur die Hörübungen. Die Klavierübungen bleiben offen.");
 }
 function renderPath(){
-  const card=id=>{const s=SK[id],L=lvl(id),max=s.levels.length,h=(S.hist[id]||[]).slice(-8).reduce((a,b)=>a+b,0);
+  const card=id=>{const s=SK[id],L=lvl(id),max=s.levels.length,h=(S.hist[LK(id)]||[]).slice(-8).reduce((a,b)=>a+b,0);
     return `<button class="skill" type="button" data-s="${id}"><span class="nm"><span>${s.name}</span><span class="lv">${L}/${max}</span></span><span class="pips">${[...Array(max)].map((_,i)=>`<i class="${i<L?"f":""}"></i>`).join("")}</span><span class="ds">${esc(s.levels[L-1])}</span><span class="small muted">${L>=max?"Höchste Stufe":id==="ap"?"Neue Tonklasse bei 18 von 20 je Ton":id==="tech"?"Steigt mit dem Tempo":id==="hanon"?"Aktuell Nr. "+hanonInit().cur+" · "+Object.keys(hanonInit().done).length+" von 60 geschafft":"Nächste Stufe: 7 von 8 richtig ("+h+" bisher)"}</span></button>`};
   const onlyEar=!LOCAL&&!hasPiano;$("#pathPianoLbl").textContent=onlyEar?"Am Klavier (am Mac in Chrome)":"Am Klavier";$("#pathPiano").hidden=onlyEar;
   $("#pathEar").innerHTML=EAR_IDS.filter(id=>id!=="ap"||S.apOn).map(card).join("");$("#pathPiano").innerHTML=PIANO_IDS.map(card).join("");
@@ -5167,7 +5173,7 @@ function progress(days,stats){const now=today(),weeks=[];let w=wkStart(now);for(
   const per=(drill,fn)=>weeks.map((w,i)=>{const st=stats.filter(x=>x.drill===drill&&x.date&&idx(x.date)===i);if(!st.length)return null;return fn(st)});
   const avgT=st=>{const n=st.reduce((a,x)=>a+(x.timeN||0),0);return n?st.reduce((a,x)=>a+(x.timeSum||0),0)/n/1000:null};
   const acc=st=>{const a=st.reduce((q,x)=>q+(x.attempts||0),0);return a?100*st.reduce((q,x)=>q+(x.correct||0),0)/a:null};
-  return {weeks,mins,dd:dd.map(x=>x.size),dofind:per("dofind",avgT),names:per("names",avgT),ear:per("ear",acc),bass:per("bass",avgT)}}
+  return {weeks,mins,dd:dd.map(x=>x.size),dofind:per("dofind",avgT),names:per("names",avgT),ear:per("ear",acc),bass:per(stats.some(x=>x.drill==="bass2")?"bass2":"bass",avgT)}}
 function spark(vals,fmtv,lower){const v=vals.map(x=>x==null?null:+x),mx=Math.max(1e-6,...v.filter(x=>x!=null));
   const last=[...v].reverse().find(x=>x!=null),prev=v.filter(x=>x!=null).slice(-2)[0];let tr="";if(last!=null&&prev!=null&&v.filter(x=>x!=null).length>1){const better=lower?last<prev:last>prev;tr=last===prev?" · gleich":better?" · besser als letzte Woche":" · schlechter als letzte Woche"}
   return {html:'<div class="spark">'+v.map((x,i)=>'<i class="'+(i===v.length-1?"cur":"")+'" style="height:'+(x==null?0:Math.max(4,100*x/mx))+'%" title="'+(x==null?"–":fmtv(x))+'"></i>').join("")+'</div>',last:last==null?"–":fmtv(last),tr}}
@@ -5263,7 +5269,9 @@ $("#macPaste").addEventListener("input",()=>macApply(false));
 $("#macApply").onclick=()=>macApply(true);
 function applyState(p){
   const st=p.settings||{};if(Array.isArray(p.days)){p.days.forEach(d=>{if(d&&d.date&&d.date!==today()){Store.put("days",d.date,d);const i=DAYS.findIndex(x=>x.date===d.date);if(i>=0)DAYS[i]=d;else DAYS.push(d)}})}
-  S.trainer=mergeTrainer(S.trainer,st.trainer);["level","hist","apClasses","apHist","techBpm","best","keyMode","voice","apOn","dur","lesson","songView","xp","freezes","qualCount","frozen","repaired","pauses"].forEach(k=>{if(st[k]!==undefined)S[k]=JSON.parse(JSON.stringify(st[k]))});
+  const bs=S.level.bass2,bh=S.hist.bass2;S.trainer=mergeTrainer(S.trainer,st.trainer);["level","hist","apClasses","apHist","techBpm","best","keyMode","voice","apOn","dur","lesson","songView","xp","freezes","qualCount","frozen","repaired","pauses"].forEach(k=>{if(st[k]!==undefined)S[k]=JSON.parse(JSON.stringify(st[k]))});
+  /* Ältere Stände kennen die neuen Bass-Stufen nicht: Stufe und Verlauf unabhängig voneinander behalten. Auf Stufe 1 gibt es oft nur den Verlauf */
+  if(bs!==undefined&&S.level.bass2===undefined)S.level.bass2=bs;if(bh!==undefined&&S.hist.bass2===undefined)S.hist.bass2=bh;
   S.xpBase=S.xp;if(p.plan){PLAN=dropGone(p.plan);if(LOCAL)LS.set("plan",p.plan)}
   if(p.day&&p.day.date===today()){DAY=JSON.parse(JSON.stringify(p.day));DAY.updatedAt=Date.now();persistLocal()}
   saveSettings();renderHome();macSay("Stand übernommen. Offene Klavierblöcke: "+(DAY?DAY.blocks.filter(b=>!b.done&&PIANO_SET.includes(b.type)).length:0));toast("Stand übernommen")}
@@ -5295,7 +5303,7 @@ async function importSync(p){
   const refd=[...new Set(list.flatMap(d=>d.blocks.flatMap(b=>b.recordingIds||[])))],miss=refd.filter(id=>!have.has(id)).length;
   const ps=p.settings||{};
   ["blind","voice","tech","echo"].forEach(k=>{if(ps.level&&ps.level[k])S.level[k]=ps.level[k];if(ps.hist&&ps.hist[k])S.hist[k]=ps.hist[k]});
-  Object.keys((ps.level||{})).forEach(k=>{if(!["blind","voice","tech","echo"].includes(k))S.level[k]=Math.max(lvl(k),ps.level[k])});
+  Object.keys((ps.level||{})).forEach(k=>{if(!["blind","voice","tech","echo"].includes(k))S.level[k]=Math.max(S.level[k]||1,ps.level[k])});
   if(ps.trainer)S.trainer=mergeTrainer(S.trainer,ps.trainer);if(ps.techBpm)S.techBpm=Object.assign({},S.techBpm,ps.techBpm);
   if(ps.best)S.best.streak=Math.max(S.best.streak||0,ps.best.streak||0);
   S.xp+=(+p.xpGain||0);if(DAY&&DAY.date===today()){DAY.bonusXp=(DAY.bonusXp||0)+(+p.xpGain||0);persistDay(true)}
@@ -5625,7 +5633,7 @@ buildKb();renderHome();
 (async()=>{
   await Store.init();
   const s=await Store.getSettings();
-  if(s||Store.initDone)settingsReady();
+  if(s||Store.initDone){settingsReady();/* Kommt der erste Abgleich erst nach dem Start an und ist der Stand dort neuer: neu laden statt mit dem alten weiterzuarbeiten */if(!Store.initDone)Store.onLateInit=ch=>{if(ch&&Store.onRemote)Store.onRemote()}}
   else Store.onLateInit=()=>{if(Store.getDoc("settings/main")){if(Runner.on||Rec.on){Store.onRemote&&Store.onRemote();return}toast("Stand aus dem Abgleich geladen");setTimeout(()=>location.reload(),700)}else settingsReady()};
   if(s){/* Alle gespeicherten Schlüssel übernehmen, nicht nur die des Startzustands: sonst gehen neue Bereiche (z. B. hanon, vocab) beim Neuladen verloren und werden im Abgleich überschrieben. */Object.keys(s).forEach(k=>{if(s[k]!==undefined)S[k]=s[k]});S.level=Object.assign({},s.level||{});S.hist=Object.assign({},s.hist||{});S.best=Object.assign({streak:0,earLen:0},s.best||{});["frozen","repaired","pauses"].forEach(k=>{if(!Array.isArray(S[k]))S[k]=[]})}
   repInit();
