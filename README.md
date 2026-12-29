@@ -9,6 +9,8 @@ Zusätzliche Felder in den Tagesdaten (optional, ältere Dateien haben sie nicht
 - `days/<Datum>.json` → `feel`: `diff` (1 zu leicht, 2 passt, 3 zu schwer), `joy` (1 wenig, 2 mittel, 3 viel), `at`, `min` (geübte Minuten bei der Antwort)
 - `stats/<Datum>_chords.json` → `pairs`: Zähler je Übungsstufe und Antwort als `gespielt>getippt`, z. B. `{"4": {"dom7>m7": 2, "m7>m7": 5}}`. Richtige Antworten zählen mit. Welche Akkorde je Stufe zur Wahl stehen: `CH_LV` in `index.html`.
 
+Stufen von „Bass hören“ (`BASS_LV` in `index.html`): Seit Fassung 2 (`settings/main` → `bassV: 2`) gibt es neun Stufen, 1–3 mit einem Akkord, 4–5 mit zwei, 6–9 mit vier. Die früheren Stufen 1–4 entsprechen 6–9. Beim ersten Start der neuen Fassung beginnt die Übung einmalig wieder bei Stufe 1; frühere Statistikdateien bleiben unverändert und sind mit den neuen Stufen nicht direkt vergleichbar.
+
 Notensatz: [abcjs](https://github.com/paulrosen/abcjs) (MIT). QR-Code: qrcode-generator von Kazuhiko Arase (MIT).
 
 Hanon-Noten Nr. 1–20: Mutopia Project (Mutopia-2015/07/23-2037, Steve Taylor und Javier Ruiz-Alma), CC BY-SA 4.0.
